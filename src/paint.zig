@@ -196,7 +196,7 @@ pub const Stroke = struct {
         const k: f32 = switch (self.set.tip) {
             .stars, .hearts, .bubbles => 1.1,
             .sparkle => 0.6,
-            .airbrush, .neon => 0.04,
+            .airbrush, .neon, .calligraphy => 0.04,
             else => if (self.mode == .blur) 0.3 else 0.08,
         };
         const own = @max(self.set.size * k, 0.5);
@@ -426,7 +426,10 @@ pub const Stroke = struct {
                 var k = if (self.stamped()) self.fromMask(dx * @cos(turn) + dy * @sin(turn), dy * @cos(turn) - dx * @sin(turn), r) else if (turn == 0) self.shape(dx, dy, r, rot) else self.shape(dx * @cos(turn) + dy * @sin(turn), dy * @cos(turn) - dx * @sin(turn), r, rot);
                 if (k <= 0) continue;
                 if (self.set.tip == .pencil and self.mode == .paint) k *= 0.45 + 0.55 * noise(x, y);
-                if (self.set.tip == .chalk and self.mode == .paint) k = if (noise(x / 2, y / 2) > 0.45) k else 0;
+                if (self.set.tip == .chalk and self.mode == .paint) { // grão em dois tamanhos, com meios-tons
+                    const grain = noise(x, y) * 0.55 + noise(x / 3, y / 3) * 0.45;
+                    k *= std.math.clamp((grain - 0.3) * 2.4, 0, 1);
+                }
                 const p = @as(usize, y) * self.width + x;
                 const limit = self.set.opacity * (if (self.set.tip == .marker) @as(f32, 0.55) else 1.0);
                 const full = @as(f32, @floatFromInt(self.selected(p)));

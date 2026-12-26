@@ -854,14 +854,19 @@ const App = struct {
                 return;
             }
             const tips: []const paint.Tip = switch (e.tool) {
-                .brush => &paint.basic_tips,
+                .brush => std.enums.values(paint.Tip), // todas, inclusive corações, estrelas etc.
                 .special => &paint.special_tips,
                 else => &.{},
             };
+            // linhas mais juntas quando são muitas, pra sobrar espaço pros controles
+            const row: f32 = if (tips.len > 8) 27 else 32;
             for (tips, 0..) |t, i| {
-                if (u.button(half(i, y), paint.tipName(t), set.tip == t)) set.tip = t;
+                var b = half(i, y);
+                b.y = y + @as(f32, @floatFromInt(i / 2)) * row;
+                b.h = row - 3;
+                if (u.button(b, paint.tipName(t), set.tip == t)) set.tip = t;
             }
-            y += @as(f32, @floatFromInt((tips.len + 1) / 2)) * 32 + 6;
+            y += @as(f32, @floatFromInt((tips.len + 1) / 2)) * row + 6;
             _ = u.sliderBar(1, .{ .x = x, .y = y, .w = w, .h = 36 }, "Tamanho", &set.size, 1, 200);
             y += 48;
             _ = u.sliderBar(2, .{ .x = x, .y = y, .w = w, .h = 36 }, "Opacidade", &set.opacity, 0.02, 1);
