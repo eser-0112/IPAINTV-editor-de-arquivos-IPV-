@@ -809,3 +809,31 @@ test "projeto .ipvp antigo abre e não é sobrescrito" {
     try e.open(path);
     try std.testing.expect(e.project_path == null);
 }
+
+test "o .ptv guarda o histórico do timelapse" {
+    const a = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [128]u8 = undefined;
+    const path = try std.fmt.bufPrint(&buf, ".zig-cache/tmp/{s}/h.ptv", .{tmp.sub_path});
+    var e = try testEditor();
+    defer e.deinit();
+    stroke(&e, .{ 10, 10 }, .{ 40, 40 });
+    stroke(&e, .{ 40, 10 }, .{ 10, 40 });
+    const data = try e.projectData();
+    defer a.free(data);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "h.ptv", .data = data });
+
+    var back: Editor = .{ .a = a, .io = std.testing.io };
+    defer back.deinit();
+    try back.open(path);
+    try std.testing.expectEqual(2, back.history.old_traces.items.len);
+    // salvar de novo não duplica nem perde nada
+    const again = try back.projectData();
+    defer a.free(again);
+    try std.testing.expectEqualSlices(u8, data, again);
+    // seção estragada não impede de abrir
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "h.ptv", .data = data[0 .. data.len - 3] });
+    try back.open(path);
+    try std.testing.expectEqual(0, back.history.old_traces.items.len);
+}

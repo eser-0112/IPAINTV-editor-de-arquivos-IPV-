@@ -18,6 +18,7 @@ const psd = @import("psd.zig");
 const ipv_writer = @import("ipv_writer.zig");
 const Trace = @import("trace.zig").Trace;
 const timelapse = @import("timelapse.zig");
+const history_file = @import("history_file.zig");
 const media = @import("media.zig");
 const audio = @import("sound.zig");
 const c = @import("stb");
@@ -99,6 +100,9 @@ pub const Editor = struct {
     doc: ?ipv.Document = null,
     active: usize = 0,
     history: command.History = .{},
+    /// Timelapse que veio do arquivo aberto (os passos moram na arena).
+    past: []const timelapse.Step = &.{},
+    past_arena: ?std.heap.ArenaAllocator = null,
     opts: Options = .{},
     tool: Tool = .brush,
     color: [4]u8 = .{ 20, 20, 20, 255 },
@@ -150,6 +154,9 @@ pub const Editor = struct {
         self.dropFilter();
         self.history.deinit(self.a);
         self.history = .{};
+        if (self.past_arena) |*x| x.deinit();
+        self.past_arena = null;
+        self.past = &.{};
         if (self.doc) |*d| d.deinit();
         self.doc = null;
         self.a.free(self.selection);
@@ -192,19 +199,45 @@ pub const Editor = struct {
         // .ipvp é o nome antigo do projeto: continua abrindo
         const own = std.ascii.endsWithIgnoreCase(path, ".ptv") or std.ascii.endsWithIgnoreCase(path, ".ipvp");
         var doc: ipv.Document = undefined;
+        var arena: std.heap.ArenaAllocator = .init(self.a);
+        errdefer arena.deinit();
+        var saved: history_file.Loaded = .{ .past = &.{}, .traces = &.{} };
+        defer {
+            for (saved.traces) |*t| t.deinit(self.a);
+            self.a.free(saved.traces);
+        }
         if (own) {
             const data = try std.Io.Dir.cwd().readFileAlloc(self.io, path, self.a, .limited(512 * 1024 * 1024));
             defer self.a.free(data);
             doc = try project.decode(self.a, data);
-        } else doc = try ipv.load(self.a, self.io, path);
+            errdefer doc.deinit();
+            saved = try history_file.read(self.a, arena.allocator(), data);
+        } else {
+            doc = try ipv.load(self.a, self.io, path);
+            errdefer doc.deinit();
+            if (std.ascii.endsWithIgnoreCase(path, ".ipv")) {
+                // o histórico é um extra: se não der pra ler, o desenho abre igual
+                const a = arena.allocator();
+                if (std.Io.Dir.cwd().readFileAlloc(self.io, path, a, .limited(512 << 20))) |data| {
+                    saved.past = timelapse.parse(a, data) catch &.{};
+                } else |_| {}
+            }
+        }
         const copy = self.a.dupe(u8, path) catch |err| {
             doc.deinit();
             return err;
         };
         defer self.a.free(copy);
         try self.adopt(doc, copy);
+        self.past = saved.past;
+        self.past_arena = arena;
+        // traços salvos entram como antigos: valem pro vídeo e pro .ipv, sem desfazer
+        if (self.history.old_traces.appendSlice(self.a, saved.traces)) |_| {
+            self.a.free(saved.traces);
+            saved.traces = &.{};
+        } else |_| {}
         // projeto .ipvp antigo não é regravado: o próximo salvar cria um .ptv
-        if (own and !std.ascii.endsWithIgnoreCase(copy, ".ipvp")) self.project_path = try self.a.dupe(u8, copy);
+        if (own and !std.ascii.endsWithIgnoreCase(copy, ".ipvp")) self.project_path = self.a.dupe(u8, copy) catch null;
     }
 
     pub fn newCanvas(self: *Editor, w: u32, h: u32, animation: bool) !void {
@@ -1706,14 +1739,8 @@ pub const Editor = struct {
         const a = arena.allocator();
         const cwd = std.Io.Dir.cwd();
 
-        var steps: []const timelapse.Step = &.{};
-        if (self.path) |p| {
-            if (std.ascii.endsWithIgnoreCase(p, ".ipv")) {
-                steps = try timelapse.parse(a, try cwd.readFileAlloc(self.io, p, a, .limited(512 << 20)));
-            }
-        }
         const traces = try self.history.traces(a);
-        steps = try timelapse.fromTraces(a, steps, traces);
+        const steps = try timelapse.fromTraces(a, self.past, traces);
         if (steps.len == 0) return error.NoHistory;
 
         const flat = try self.flatten();
@@ -1832,11 +1859,20 @@ pub const Editor = struct {
         self.invalidate();
     }
 
+    /// O arquivo .ptv inteiro: o desenho e, no fim, o histórico do timelapse.
+    pub fn projectData(self: *Editor) ![]u8 {
+        const plain = try project.encode(self.a, self.doc.?);
+        defer self.a.free(plain);
+        const traces = try self.history.traces(self.a);
+        defer self.a.free(traces);
+        return history_file.append(self.a, plain, self.past, traces);
+    }
+
     /// Salva o projeto com camadas (.ptv).
     pub fn saveProject(self: *Editor) void {
         if (self.doc == null) return;
         self.finish();
-        const data = project.encode(self.a, self.doc.?) catch return self.say("Sem memória pra salvar", .{});
+        const data = self.projectData() catch return self.say("Sem memória pra salvar", .{});
         defer self.a.free(data);
         var buf: [1024]u8 = undefined;
         if (self.project_path) |p| {
