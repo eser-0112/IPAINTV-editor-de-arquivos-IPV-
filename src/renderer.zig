@@ -14,6 +14,12 @@ pub const Box = struct {
     }
 };
 
+fn fcolor(k: Color) sdl.SDL_FColor {
+    var v: [4]f32 = undefined;
+    for (&v, k) |*x, b| x.* = @as(f32, @floatFromInt(b)) / 255;
+    return .{ .r = v[0], .g = v[1], .b = v[2], .a = v[3] };
+}
+
 /// Onde e como a tela aparece na janela.
 pub const View = struct {
     zoom: f32 = 1,
@@ -38,18 +44,17 @@ pub const Renderer = struct {
     pub const thumb_side = 40;
 
     pub fn init() !Renderer {
-        if (sdl.SDL_Init(sdl.SDL_INIT_VIDEO) != 0) {
+        if (!sdl.SDL_Init(sdl.SDL_INIT_VIDEO)) {
             std.debug.print("SDL_Init falhou: {s}\n", .{sdl.SDL_GetError()});
             return error.SdlInitFailed;
         }
-        _ = sdl.SDL_SetHint(sdl.SDL_HINT_RENDER_SCALE_QUALITY, "0");
-        const win = sdl.SDL_CreateWindow("IPaintV", sdl.SDL_WINDOWPOS_CENTERED, sdl.SDL_WINDOWPOS_CENTERED, 1280, 800, sdl.SDL_WINDOW_RESIZABLE) orelse return error.WindowFailed;
-        sdl.SDL_SetWindowMinimumSize(win, 900, 720);
-        const ren = sdl.SDL_CreateRenderer(win, -1, sdl.SDL_RENDERER_ACCELERATED | sdl.SDL_RENDERER_PRESENTVSYNC) orelse
-            sdl.SDL_CreateRenderer(win, -1, sdl.SDL_RENDERER_SOFTWARE) orelse
-            return error.RendererFailed;
+        const win = sdl.SDL_CreateWindow("IPaintV", 1280, 800, sdl.SDL_WINDOW_RESIZABLE) orelse return error.WindowFailed;
+        _ = sdl.SDL_SetWindowMinimumSize(win, 900, 720);
+        const ren = sdl.SDL_CreateRenderer(win, null) orelse return error.RendererFailed;
+        _ = sdl.SDL_SetRenderVSync(ren, 1);
         _ = sdl.SDL_SetRenderDrawBlendMode(ren, sdl.SDL_BLENDMODE_BLEND);
         const thumb = sdl.SDL_CreateTexture(ren, sdl.SDL_PIXELFORMAT_RGBA32, sdl.SDL_TEXTUREACCESS_STREAMING, thumb_side, thumb_side);
+        if (thumb) |t| _ = sdl.SDL_SetTextureScaleMode(t, sdl.SDL_SCALEMODE_NEAREST);
         return .{ .window = win, .renderer = ren, .thumb = thumb };
     }
 
@@ -60,7 +65,7 @@ pub const Renderer = struct {
             const tex = sdl.SDL_CreateTexture(self.renderer, sdl.SDL_PIXELFORMAT_RGBA32, sdl.SDL_TEXTUREACCESS_STATIC, text.Atlas.side, text.Atlas.side) orelse continue;
             _ = sdl.SDL_UpdateTexture(tex, null, baked.rgba.ptr, text.Atlas.side * 4);
             _ = sdl.SDL_SetTextureBlendMode(tex, sdl.SDL_BLENDMODE_BLEND);
-            _ = sdl.SDL_SetTextureScaleMode(tex, sdl.SDL_ScaleModeLinear);
+            _ = sdl.SDL_SetTextureScaleMode(tex, sdl.SDL_SCALEMODE_LINEAR);
             self.fonts[i] = .{ .atlas = baked.atlas, .tex = tex };
         }
     }
@@ -72,6 +77,8 @@ pub const Renderer = struct {
             self.texture = null;
         }
         const tex = sdl.SDL_CreateTexture(self.renderer, sdl.SDL_PIXELFORMAT_RGBA32, sdl.SDL_TEXTUREACCESS_STREAMING, w, h) orelse return error.TextureFailed;
+        // pixels nítidos no zoom (no SDL3 o padrão é suavizar)
+        _ = sdl.SDL_SetTextureScaleMode(tex, sdl.SDL_SCALEMODE_NEAREST);
         self.texture = tex;
         self.width = w;
         self.height = h;
@@ -129,12 +136,12 @@ pub const Renderer = struct {
     pub fn windowSize(self: *const Renderer) struct { w: f32, h: f32 } {
         var ww: c_int = 0;
         var wh: c_int = 0;
-        sdl.SDL_GetWindowSize(self.window, &ww, &wh);
+        _ = sdl.SDL_GetWindowSize(self.window, &ww, &wh);
         return .{ .w = @floatFromInt(ww), .h = @floatFromInt(wh) };
     }
 
     pub fn setTitle(self: *Renderer, title: [:0]const u8) void {
-        sdl.SDL_SetWindowTitle(self.window, title.ptr);
+        _ = sdl.SDL_SetWindowTitle(self.window, title.ptr);
     }
 
     pub fn beginFrame(self: *Renderer) void {
@@ -144,11 +151,11 @@ pub const Renderer = struct {
         const w = @as(f32, @floatFromInt(self.width)) * self.view.zoom;
         const h = @as(f32, @floatFromInt(self.height)) * self.view.zoom;
         const dest = sdl.SDL_FRect{ .x = self.view.cx - w / 2, .y = self.view.cy - h / 2, .w = w, .h = h };
-        _ = sdl.SDL_RenderCopyExF(self.renderer, tex, null, &dest, self.view.angle, null, if (self.view.flip) sdl.SDL_FLIP_HORIZONTAL else sdl.SDL_FLIP_NONE);
+        _ = sdl.SDL_RenderTextureRotated(self.renderer, tex, null, &dest, self.view.angle, null, if (self.view.flip) sdl.SDL_FLIP_HORIZONTAL else sdl.SDL_FLIP_NONE);
     }
 
     pub fn endFrame(self: *Renderer) void {
-        sdl.SDL_RenderPresent(self.renderer);
+        _ = sdl.SDL_RenderPresent(self.renderer);
     }
 
     fn setColor(self: *Renderer, color: Color) void {
@@ -158,24 +165,24 @@ pub const Renderer = struct {
     pub fn fill(self: *Renderer, b: Box, color: Color) void {
         self.setColor(color);
         const rect = sdl.SDL_FRect{ .x = b.x, .y = b.y, .w = b.w, .h = b.h };
-        _ = sdl.SDL_RenderFillRectF(self.renderer, &rect);
+        _ = sdl.SDL_RenderFillRect(self.renderer, &rect);
     }
 
     pub fn frame(self: *Renderer, b: Box, color: Color) void {
         self.setColor(color);
         const rect = sdl.SDL_FRect{ .x = b.x, .y = b.y, .w = b.w, .h = b.h };
-        _ = sdl.SDL_RenderDrawRectF(self.renderer, &rect);
+        _ = sdl.SDL_RenderRect(self.renderer, &rect);
     }
 
     pub fn line(self: *Renderer, x0: f32, y0: f32, x1: f32, y1: f32, color: Color) void {
         self.setColor(color);
-        _ = sdl.SDL_RenderDrawLineF(self.renderer, x0, y0, x1, y1);
+        _ = sdl.SDL_RenderLine(self.renderer, x0, y0, x1, y1);
     }
 
     /// Triângulo com uma cor em cada canto (as cores se misturam).
     pub fn triangle(self: *Renderer, pts: [3][2]f32, cols: [3]Color) void {
         var v: [3]sdl.SDL_Vertex = undefined;
-        for (&v, pts, cols) |*x, p, k| x.* = .{ .position = .{ .x = p[0], .y = p[1] }, .color = .{ .r = k[0], .g = k[1], .b = k[2], .a = k[3] }, .tex_coord = .{ .x = 0, .y = 0 } };
+        for (&v, pts, cols) |*x, p, k| x.* = .{ .position = .{ .x = p[0], .y = p[1] }, .color = fcolor(k), .tex_coord = .{ .x = 0, .y = 0 } };
         _ = sdl.SDL_RenderGeometry(self.renderer, null, &v, 3, null, 0);
     }
 
@@ -224,7 +231,7 @@ pub const Renderer = struct {
         }
         _ = sdl.SDL_UpdateTexture(tex, null, &buf, thumb_side * 4);
         const dest = sdl.SDL_FRect{ .x = b.x, .y = b.y, .w = b.w, .h = b.h };
-        _ = sdl.SDL_RenderCopyF(self.renderer, tex, null, &dest);
+        _ = sdl.SDL_RenderTexture(self.renderer, tex, null, &dest);
     }
 
     fn uiFont(self: *Renderer, big: bool) ?*UiFont {
@@ -252,9 +259,9 @@ pub const Renderer = struct {
         while (it.nextCodepoint()) |cp| {
             if (cp < 32 or cp > 255) continue;
             const g = f.atlas.glyphs[cp - 32];
-            const src = sdl.SDL_Rect{ .x = g.x0, .y = g.y0, .w = g.x1 - g.x0, .h = g.y1 - g.y0 };
-            const dst = sdl.SDL_FRect{ .x = @round(pen + g.xoff), .y = @round(base + g.yoff), .w = @floatFromInt(src.w), .h = @floatFromInt(src.h) };
-            _ = sdl.SDL_RenderCopyF(self.renderer, f.tex, &src, &dst);
+            const src = sdl.SDL_FRect{ .x = @floatFromInt(g.x0), .y = @floatFromInt(g.y0), .w = @floatFromInt(g.x1 - g.x0), .h = @floatFromInt(g.y1 - g.y0) };
+            const dst = sdl.SDL_FRect{ .x = @round(pen + g.xoff), .y = @round(base + g.yoff), .w = src.w, .h = src.h };
+            _ = sdl.SDL_RenderTexture(self.renderer, f.tex, &src, &dst);
             pen += g.xadvance;
         }
     }

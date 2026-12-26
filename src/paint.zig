@@ -157,6 +157,11 @@ pub const Settings = struct {
     mask_side: u32 = 0,
 };
 
+/// Fração do tamanho escolhido que a ponta tem com essa força.
+pub fn widthFor(pressure: f32) f32 {
+    return 0.1 + 0.9 * std.math.clamp(pressure, 0, 1);
+}
+
 pub const Stroke = struct {
     mode: Mode,
     set: Settings,
@@ -173,6 +178,8 @@ pub const Stroke = struct {
     last: Point,
     pending: ?Point = null, // último ponto do mouse ainda não alcançado pela curva
     travelled: f32 = 0,
+    pressure: f32 = 1, // força da caneta no próximo ponto (0..1)
+    pressed: f32 = 1, // força no último ponto desenhado
     axis: ?Point = null, // direção escolhida nas réguas de várias direções
     raw: ?Point = null, // último ponto do mouse (réguas curvas)
     since_scatter: f32 = 1e9,
@@ -247,6 +254,7 @@ pub const Stroke = struct {
         const ctrl = self.pending orelse self.last;
         if (ctrl[0] == p[0] and ctrl[1] == p[1]) return null;
         const from = self.last;
+        const force = .{ self.pressed, self.pressure };
         const mid: Point = .{ (ctrl[0] + p[0]) / 2, (ctrl[1] + p[1]) / 2 };
         const len = std.math.hypot(ctrl[0] - from[0], ctrl[1] - from[1]) + std.math.hypot(mid[0] - ctrl[0], mid[1] - ctrl[1]);
         const n: u32 = @intFromFloat(std.math.clamp(@ceil(len / 3), 1, 4000));
@@ -255,8 +263,10 @@ pub const Stroke = struct {
             const t = @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n));
             const u = 1 - t;
             const q: Point = .{ u * u * from[0] + 2 * u * t * ctrl[0] + t * t * mid[0], u * u * from[1] + 2 * u * t * ctrl[1] + t * t * mid[1] };
+            self.pressure = force[0] + (force[1] - force[0]) * t;
             if (self.segment(a, layer, q)) |r| dirty = Rect.join(dirty, r);
         }
+        self.pressure = force[1];
         self.pending = p;
         return dirty;
     }
@@ -299,6 +309,12 @@ pub const Stroke = struct {
         const dx = p[0] - self.last[0];
         const dy = p[1] - self.last[1];
         const dist = @sqrt(dx * dx + dy * dy);
+        // a força muda a espessura, indo aos poucos de um ponto ao outro
+        const base = self.set.size;
+        defer self.set.size = base;
+        const from_force = self.pressed;
+        self.pressed = self.pressure;
+        self.set.size = base * widthFor(self.pressure);
         const step = self.spacing();
         const first = self.travelled == 0 and self.since_scatter == 1e9;
         const scatter = switch (self.set.tip) {
@@ -314,6 +330,7 @@ pub const Stroke = struct {
         while (i <= n) : (i += 1) {
             const t: f32 = if (n == 0) 1.0 else @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n));
             const q: Point = .{ self.last[0] + dx * t, self.last[1] + dy * t };
+            self.set.size = base * widthFor(from_force + (self.pressure - from_force) * t);
             const inc = if (n == 0) 0 else dist / @as(f32, @floatFromInt(n));
             self.travelled += inc;
             self.since_scatter += inc;

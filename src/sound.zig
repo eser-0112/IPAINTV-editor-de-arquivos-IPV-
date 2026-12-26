@@ -8,23 +8,22 @@ const Editor = @import("editor.zig").Editor;
 const Clock = struct { start: u64, from: u64, fps: u32, lap: u64, shown: u32 };
 
 pub const Player = struct {
-    device: c.SDL_AudioDeviceID = 0,
+    stream: ?*c.SDL_AudioStream = null,
     failed: bool = false,
     clock: ?Clock = null,
     last: ?u32 = null,
 
     fn open(self: *Player) bool {
-        if (self.device != 0) return true;
+        if (self.stream != null) return true;
         if (self.failed) return false;
-        if (c.SDL_InitSubSystem(c.SDL_INIT_AUDIO) == 0) {
+        if (c.SDL_InitSubSystem(c.SDL_INIT_AUDIO)) {
             var spec = std.mem.zeroes(c.SDL_AudioSpec);
             spec.freq = media.audio_rate;
-            spec.format = c.AUDIO_S16LSB;
+            spec.format = c.SDL_AUDIO_S16LE;
             spec.channels = 2;
-            spec.samples = 1024;
-            self.device = c.SDL_OpenAudioDevice(null, 0, &spec, null, 0);
+            self.stream = c.SDL_OpenAudioDeviceStream(c.SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, null, null);
         }
-        self.failed = self.device == 0;
+        self.failed = self.stream == null;
         return !self.failed;
     }
 
@@ -33,14 +32,14 @@ pub const Player = struct {
         const pcm = e.pcm();
         if (pcm.len == 0) return;
         if (!self.open()) return e.say("Sem saída de áudio: {s}", .{c.SDL_GetError()});
-        _ = c.SDL_ClearQueuedAudio(self.device);
+        _ = c.SDL_ClearAudioStream(self.stream);
         const d = e.doc.?;
         const track = mix(e.a, pcm, d.audio.?, byteAt(d.frame_count, d.fps)) catch return;
         defer e.a.free(track);
         const from = byteAt(frame, d.fps);
         const end = @min(track.len, byteAt(until, d.fps));
-        if (from < end) _ = c.SDL_QueueAudio(self.device, track[from..end].ptr, @intCast(end - from));
-        c.SDL_PauseAudioDevice(self.device, 0);
+        if (from < end) _ = c.SDL_PutAudioStreamData(self.stream, track[from..end].ptr, @intCast(end - from));
+        _ = c.SDL_ResumeAudioStreamDevice(self.stream);
     }
 
     /// Parado, trocar de quadro toca só o pedaço dele (pra acertar a batida).
@@ -67,7 +66,7 @@ pub const Player = struct {
         // começou, mudou a velocidade ou o usuário pulou de quadro: recomeça daqui
         if (self.clock == null or self.clock.?.fps != d.fps or self.clock.?.shown != current) {
             self.play(e, current, d.frame_count);
-            self.clock = .{ .start = c.SDL_GetTicks64(), .from = current, .fps = d.fps, .lap = 0, .shown = current };
+            self.clock = .{ .start = c.SDL_GetTicks(), .from = current, .fps = d.fps, .lap = 0, .shown = current };
             return;
         }
         const clock = &self.clock.?;
@@ -89,12 +88,12 @@ pub const Player = struct {
         if (self.clock == null) return;
         self.clock = null;
         self.last = null;
-        if (self.device != 0) _ = c.SDL_ClearQueuedAudio(self.device);
+        if (self.stream) |x| _ = c.SDL_ClearAudioStream(x);
     }
 
     pub fn deinit(self: *Player) void {
-        if (self.device != 0) c.SDL_CloseAudioDevice(self.device);
-        self.device = 0;
+        if (self.stream) |x| c.SDL_DestroyAudioStream(x);
+        self.stream = null;
     }
 };
 

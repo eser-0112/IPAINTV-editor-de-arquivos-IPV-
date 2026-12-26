@@ -762,3 +762,18 @@ test "timelapse: só os traços que valem, sem borracha" {
     try std.testing.expectEqual(@as(usize, 3), strokes);
     try std.testing.expectEqual(@as(usize, 2), snapshots);
 }
+
+test "força da caneta muda a espessura do traço" {
+    var e = try testEditor();
+    defer e.deinit();
+    e.opts.stabilizer = 0;
+    e.opts.brush.size = 20;
+    e.pressure = 0.2;
+    stroke(&e, .{ 10, 32 }, .{ 50, 32 });
+    try std.testing.expect(alphaAt(&e, 30, 32) > 200);
+    try std.testing.expectEqual(0, alphaAt(&e, 30, 39)); // fino
+    e.pressure = 1;
+    stroke(&e, .{ 10, 32 }, .{ 50, 32 });
+    try std.testing.expect(alphaAt(&e, 30, 39) > 200); // tamanho cheio
+    try std.testing.expectEqual(20, e.opts.brush.size); // a configuração não muda
+}

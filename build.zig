@@ -10,7 +10,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     const sdl_mod = sdl_translate.createModule();
-    sdl_mod.linkSystemLibrary("SDL2", .{});
+    sdl_mod.linkSystemLibrary("SDL3", .{});
 
     const stb_translate = b.addTranslateC(.{
         .root_source_file = b.path("third_party/stb_include.h"),

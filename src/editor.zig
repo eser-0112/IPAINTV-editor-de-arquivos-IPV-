@@ -78,7 +78,7 @@ pub const Options = struct {
 
 const Drag = union(enum) {
     none,
-    paint: struct { stroke: paint.Stroke, smooth: Point, target: Point, trace: ?Trace },
+    paint: struct { stroke: paint.Stroke, smooth: Point, target: Point, trace: ?Trace, width_sum: f32, width_count: f32 },
     shape: struct { a: Point, b: Point },
     lasso,
     move: struct { corner: ?usize, rotate: bool, last: Point },
@@ -106,6 +106,7 @@ pub const Editor = struct {
     preview: []u8 = &.{}, // desenhado logo acima da camada ativa
     has_preview: bool = false,
     drag: Drag = .none,
+    pressure: f32 = 1, // força da caneta; 1 = mouse
     points: std.ArrayList(Point) = .empty, // laço / curva em construção
     floating: ?transform.Floating = null,
     filter_before: []u8 = &.{},
@@ -369,14 +370,16 @@ pub const Editor = struct {
                     .special => self.opts.special,
                     else => self.opts.brush,
                 };
-                const stroke = paint.Stroke.begin(self.a, self.layer().pixels, d.canvas_width, d.canvas_height, set, self.color, mode, self.opts.ruler, self.selection, p) catch return;
+                var stroke = paint.Stroke.begin(self.a, self.layer().pixels, d.canvas_width, d.canvas_height, set, self.color, mode, self.opts.ruler, self.selection, p) catch return;
+                stroke.pressure = self.pressure;
+                stroke.pressed = self.pressure;
                 // só tinta vai pro timelapse; borracha, borrar e desfocar ficam de fora
                 var trace: ?Trace = null;
                 if (mode == .paint) {
                     trace = .{ .color = self.color[0..3].*, .size = set.size };
                     trace.?.add(self.a, p) catch {};
                 }
-                self.drag = .{ .paint = .{ .stroke = stroke, .smooth = p, .target = p, .trace = trace } };
+                self.drag = .{ .paint = .{ .stroke = stroke, .smooth = p, .target = p, .trace = trace, .width_sum = paint.widthFor(self.pressure), .width_count = 1 } };
                 if (self.drag.paint.stroke.to(self.a, self.layer().pixels, p)) |r| self.touch(r);
             },
             .wand => self.magicWand(p, combine),
@@ -433,6 +436,9 @@ pub const Editor = struct {
                 const k = 1 - std.math.clamp(self.opts.stabilizer, 0, 0.95);
                 s.smooth = .{ s.smooth[0] + (p[0] - s.smooth[0]) * k, s.smooth[1] + (p[1] - s.smooth[1]) * k };
                 if (s.trace) |*t| t.add(self.a, s.smooth) catch {};
+                s.stroke.pressure = self.pressure;
+                s.width_sum += paint.widthFor(self.pressure);
+                s.width_count += 1;
                 if (s.stroke.follow(self.a, self.layer().pixels, s.smooth)) |r| self.touch(r);
             },
             .shape => |*s| {
@@ -481,6 +487,8 @@ pub const Editor = struct {
                 if (s.trace) |*t| t.add(self.a, s.target) catch {};
                 if (s.stroke.bounds != null) {
                     self.commit(self.active, s.stroke.before, false);
+                    // o timelapse guarda uma espessura só por traço: vai a média
+                    if (s.trace) |*t| t.size *= s.width_sum / s.width_count;
                     if (s.trace) |t| {
                         self.history.attach(self.a, t);
                         s.trace = null;

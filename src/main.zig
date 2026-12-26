@@ -78,6 +78,8 @@ const Field = struct {
     }
 };
 
+const Press = struct { p: [2]f32, right: bool, shift: bool, alt: bool };
+
 const App = struct {
     a: std.mem.Allocator,
     io: std.Io,
@@ -104,6 +106,7 @@ const App = struct {
     textures: std.ArrayList(library.Item) = .empty,
     curve_drag: ?usize = null,
     painting: bool = false,
+    pending_press: ?Press = null,
     panning: bool = false,
     running: bool = true,
     hsv: [3]f32 = .{ 0, 0, 0.08 },
@@ -154,8 +157,8 @@ const App = struct {
         self.ed.finish();
         if (!self.ed.unsaved) return true;
         const buttons = [_]c.SDL_MessageBoxButtonData{
-            .{ .flags = c.SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, .buttonid = 0, .text = "Cancelar" },
-            .{ .flags = 0, .buttonid = 1, .text = "Descartar" },
+            .{ .flags = c.SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, .buttonID = 0, .text = "Cancelar" },
+            .{ .flags = 0, .buttonID = 1, .text = "Descartar" },
         };
         var box = std.mem.zeroes(c.SDL_MessageBoxData);
         box.flags = c.SDL_MESSAGEBOX_WARNING;
@@ -164,7 +167,7 @@ const App = struct {
         box.numbuttons = buttons.len;
         box.buttons = &buttons;
         var choice: c_int = 0;
-        if (c.SDL_ShowMessageBox(&box, &choice) != 0) return false;
+        if (!c.SDL_ShowMessageBox(&box, &choice)) return false;
         return choice == 1;
     }
 
@@ -1760,8 +1763,8 @@ const App = struct {
     // --------------------------------------------------------------- eventos
 
     fn mouseDown(self: *App, ev: c.SDL_MouseButtonEvent) void {
-        const x: f32 = @floatFromInt(ev.x);
-        const y: f32 = @floatFromInt(ev.y);
+        const x = ev.x;
+        const y = ev.y;
         self.ui.mx = x;
         self.ui.my = y;
         if (ev.button == c.SDL_BUTTON_MIDDLE) {
@@ -1795,15 +1798,32 @@ const App = struct {
         }
         const mods = c.SDL_GetModState();
         self.painting = true;
-        self.ed.press(p, ev.button == c.SDL_BUTTON_RIGHT, mods & c.KMOD_SHIFT != 0, mods & c.KMOD_ALT != 0, 10 / self.r.view.zoom);
+        const press: Press = .{ .p = p, .right = ev.button == c.SDL_BUTTON_RIGHT, .shift = mods & c.SDL_KMOD_SHIFT != 0, .alt = mods & c.SDL_KMOD_ALT != 0 };
+        if (ev.which == c.SDL_PEN_MOUSEID) {
+            // a força da caneta chega logo depois do toque: espera ela pra começar o traço
+            self.pending_press = press;
+        } else {
+            self.ed.pressure = 1;
+            self.startPress(press);
+        }
+    }
+
+    fn startPress(self: *App, p: Press) void {
+        self.ed.press(p.p, p.right, p.shift, p.alt, 10 / self.r.view.zoom);
+    }
+
+    fn flushPress(self: *App) void {
+        const p = self.pending_press orelse return;
+        self.pending_press = null;
+        self.startPress(p);
     }
 
     fn key(self: *App, ev: c.SDL_KeyboardEvent) void {
         const e = &self.ed;
         const anim = if (e.doc) |d| d.is_animation else false;
-        const sym = ev.keysym.sym;
-        const ctrl = ev.keysym.mod & c.KMOD_CTRL != 0;
-        const shift = ev.keysym.mod & c.KMOD_SHIFT != 0;
+        const sym = ev.key;
+        const ctrl = ev.mod & c.SDL_KMOD_CTRL != 0;
+        const shift = ev.mod & c.SDL_KMOD_SHIFT != 0;
         if (self.typingName()) {
             switch (sym) {
                 c.SDLK_RETURN => self.confirmName(),
@@ -1843,16 +1863,16 @@ const App = struct {
         }
         if (ctrl) {
             switch (sym) {
-                c.SDLK_z => e.undo(shift),
-                c.SDLK_y => e.undo(true),
-                c.SDLK_o => self.openFiles(),
-                c.SDLK_n => self.popup = .create,
-                c.SDLK_p => e.saveProject(),
-                c.SDLK_s => e.exportAs(.png),
-                c.SDLK_e => e.exportPng(true),
-                c.SDLK_a => if (e.doc != null) e.selectAll(),
-                c.SDLK_d => if (e.doc != null) e.deselect(),
-                c.SDLK_r, c.SDLK_F5 => self.reload(),
+                c.SDLK_Z => e.undo(shift),
+                c.SDLK_Y => e.undo(true),
+                c.SDLK_O => self.openFiles(),
+                c.SDLK_N => self.popup = .create,
+                c.SDLK_P => e.saveProject(),
+                c.SDLK_S => e.exportAs(.png),
+                c.SDLK_E => e.exportPng(true),
+                c.SDLK_A => if (e.doc != null) e.selectAll(),
+                c.SDLK_D => if (e.doc != null) e.deselect(),
+                c.SDLK_R, c.SDLK_F5 => self.reload(),
                 else => {},
             }
             return;
@@ -1869,24 +1889,24 @@ const App = struct {
             return;
         }
         if (e.doc == null) {
-            if (sym == c.SDLK_o) self.openFiles();
+            if (sym == c.SDLK_O) self.openFiles();
             return;
         }
         switch (sym) {
             c.SDLK_RETURN => if (e.floating != null) e.applyTransform() else e.finishPath(),
             c.SDLK_DELETE => e.deletePixels(),
-            c.SDLK_b => self.pickTool(.brush),
-            c.SDLK_e => self.pickTool(.eraser),
-            c.SDLK_i => self.pickTool(.eyedropper),
-            c.SDLK_g => self.pickTool(.bucket),
-            c.SDLK_t => self.pickTool(.transform),
-            c.SDLK_l => self.pickTool(.lasso),
-            c.SDLK_w => self.pickTool(.wand),
-            c.SDLK_x => self.swapColors(),
-            c.SDLK_o => self.openFiles(),
+            c.SDLK_B => self.pickTool(.brush),
+            c.SDLK_E => self.pickTool(.eraser),
+            c.SDLK_I => self.pickTool(.eyedropper),
+            c.SDLK_G => self.pickTool(.bucket),
+            c.SDLK_T => self.pickTool(.transform),
+            c.SDLK_L => self.pickTool(.lasso),
+            c.SDLK_W => self.pickTool(.wand),
+            c.SDLK_X => self.swapColors(),
+            c.SDLK_O => self.openFiles(),
             c.SDLK_F5 => self.reload(),
             c.SDLK_F11 => self.fullscreen = !self.fullscreen,
-            c.SDLK_r, c.SDLK_0 => self.fit(),
+            c.SDLK_R, c.SDLK_0 => self.fit(),
             c.SDLK_LEFTBRACKET => if (e.brushSettings()) |s| {
                 s.size = @max(1, @round(s.size / 1.2));
             },
@@ -1895,16 +1915,16 @@ const App = struct {
             },
             c.SDLK_PAGEUP => e.stepLayer(1),
             c.SDLK_PAGEDOWN => e.stepLayer(-1),
-            c.SDLK_h => e.toggleVisible(e.active),
+            c.SDLK_H => e.toggleVisible(e.active),
             c.SDLK_LEFT => if (anim) e.stepFrame(-1),
             c.SDLK_RIGHT => if (anim) e.stepFrame(1),
-            c.SDLK_m => e.toggleAnimation(),
+            c.SDLK_M => e.toggleAnimation(),
             c.SDLK_SPACE => if (anim) {
                 e.finish();
                 e.playing = !e.playing;
                 e.invalidate();
             },
-            c.SDLK_n => if (anim) {
+            c.SDLK_N => if (anim) {
                 e.onion = !e.onion;
                 e.invalidate();
             },
@@ -1921,15 +1941,16 @@ const App = struct {
 
     fn event(self: *App, ev: *const c.SDL_Event) void {
         switch (ev.type) {
-            c.SDL_QUIT => if (self.confirmDiscard()) {
+            c.SDL_EVENT_QUIT => if (self.confirmDiscard()) {
                 self.running = false;
             },
-            c.SDL_DROPFILE => {
-                self.openPath(std.mem.span(ev.drop.file));
-                c.SDL_free(ev.drop.file);
+            c.SDL_EVENT_DROP_FILE => if (ev.drop.data) |file| self.openPath(std.mem.span(file)),
+            c.SDL_EVENT_MOUSE_BUTTON_DOWN => self.mouseDown(ev.button),
+            c.SDL_EVENT_PEN_AXIS => {
+                if (ev.paxis.axis == c.SDL_PEN_AXIS_PRESSURE) self.ed.pressure = std.math.clamp(ev.paxis.value, 0, 1);
             },
-            c.SDL_MOUSEBUTTONDOWN => self.mouseDown(ev.button),
-            c.SDL_MOUSEBUTTONUP => {
+            c.SDL_EVENT_MOUSE_BUTTON_UP => {
+                self.flushPress();
                 if (ev.button.button == c.SDL_BUTTON_MIDDLE) self.panning = false;
                 if (ev.button.button == c.SDL_BUTTON_LEFT) {
                     self.ui.down = false;
@@ -1941,25 +1962,27 @@ const App = struct {
                     self.ed.release();
                 }
             },
-            c.SDL_MOUSEMOTION => {
-                self.ui.mx = @floatFromInt(ev.motion.x);
-                self.ui.my = @floatFromInt(ev.motion.y);
+            c.SDL_EVENT_MOUSE_MOTION => {
+                self.flushPress();
+                self.ui.mx = ev.motion.x;
+                self.ui.my = ev.motion.y;
                 if (self.panning) {
-                    self.r.view.cx += @floatFromInt(ev.motion.xrel);
-                    self.r.view.cy += @floatFromInt(ev.motion.yrel);
+                    self.r.view.cx += ev.motion.xrel;
+                    self.r.view.cy += ev.motion.yrel;
                 } else if (self.painting) self.ed.move(self.r.toCanvas(self.ui.mx, self.ui.my));
             },
-            c.SDL_MOUSEWHEEL => {
-                const up = ev.wheel.y > 0;
-                if (ev.wheel.y == 0) return;
+            c.SDL_EVENT_MOUSE_WHEEL => {
+                // integer_y junta os passinhos de touchpad em "cliques" de rodinha
+                const up = ev.wheel.integer_y > 0;
+                if (ev.wheel.integer_y == 0) return;
                 if (self.popup == .files) {
                     if (up) self.scroll -|= 3 else self.scroll += 3;
                 } else if (self.show_layers and self.ui.mx > self.r.windowSize().w - layers_w) {
                     self.ed.stepLayer(if (up) 1 else -1);
                 } else if (!self.ui.covers(self.ui.mx, self.ui.my)) self.r.zoomAt(self.ui.mx, self.ui.my, if (up) 1.15 else 1.0 / 1.15);
             },
-            c.SDL_TEXTINPUT => {
-                const s = std.mem.sliceTo(&ev.text.text, 0);
+            c.SDL_EVENT_TEXT_INPUT => {
+                const s = std.mem.span(ev.text.text orelse return);
                 if (self.typingName()) {
                     if (self.name_buf.items.len + s.len < 200) self.name_buf.appendSlice(self.a, s) catch {};
                 } else if (self.popup == .create and self.focus != null) {
@@ -1968,14 +1991,14 @@ const App = struct {
                     self.fields[self.focus.?].type_(s);
                 } else if (self.ed.text_at != null) self.ed.typeText(s);
             },
-            c.SDL_KEYDOWN => self.key(ev.key),
+            c.SDL_EVENT_KEY_DOWN => self.key(ev.key),
             else => {},
         }
     }
 
     fn frame(self: *App) void {
         const e = &self.ed;
-        self.player.update(e, c.SDL_GetTicks64());
+        self.player.update(e, c.SDL_GetTicks());
         if (e.compose(self.buf)) |rect| self.r.updateRect(self.buf, rect.x0, rect.y0, rect.x1, rect.y1);
         self.r.beginFrame();
         self.drawOverlays();
@@ -2006,17 +2029,18 @@ pub fn main(init: std.process.Init) !void {
     defer if (brush_dir) |d| a.free(d);
     if (brush_dir) |d| app.brush_dir = d;
     brush_import.load(a, io, app.brush_dir, &app.brushes) catch |err| app.fail(err);
-    c.SDL_StartTextInput();
+    _ = c.SDL_StartTextInput(app.r.window);
 
     if (args.next()) |p| app.openPath(p) else app.openFiles();
 
     while (app.running) {
         var ev: c.SDL_Event = undefined;
         // um clique de interface por quadro: senão o segundo atropela o primeiro
-        while (c.SDL_PollEvent(&ev) != 0) {
+        while (c.SDL_PollEvent(&ev)) {
             app.event(&ev);
             if (app.ui.pressed) break;
         }
+        app.flushPress();
         app.frame();
         c.SDL_Delay(5);
     }

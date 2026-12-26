@@ -1,10 +1,10 @@
 # IPAINTV (editor)
 
-Abre `.ipv` do ibisPaint X, edita e exporta. Feito em Zig 0.17 + SDL2.
+Abre `.ipv` do ibisPaint X, edita e exporta. Feito em Zig 0.17 + SDL3.
 
 ## Rodar (fish, CachyOS)
 
-    sudo pacman -S --needed sdl2-compat ffmpeg
+    sudo pacman -S --needed sdl3 ffmpeg
     git clone https://github.com/eser-0112/IPAINTV-editor-de-arquivos-IPV-.git ipaintv
     cd ipaintv
     zig build run
@@ -45,6 +45,10 @@ Abre `.ipv` do ibisPaint X, edita e exporta. Feito em Zig 0.17 + SDL2.
   animação, áudio entra na animação aberta.
 
 ## Atalhos
+
+Com mesa digitalizadora (testar com Wacom), a força da caneta muda a espessura
+do traço: de 10% a 100% do tamanho escolhido. Com o mouse vale sempre o tamanho
+cheio. O timelapse do `.ipv` guarda só a espessura média de cada traço.
 
 B pincel, E borracha, G balde, L laço, W varinha, T transformar, I conta-gotas,
 X troca cores, [ ] tamanho, 0 ajusta a tela, F11 tela cheia, Espaço toca,
@@ -90,9 +94,9 @@ O leitor de QR é o [quirc](https://github.com/dlbeer/quirc) (licença ISC, em `
 - Projetos salvos por esta versão não abrem na anterior (os antigos abrem nesta).
 - O áudio começa no quadro 1 e é cortado quando a animação acaba.
 - No PSD, o efeito das camadas de ajuste vai aplicado nas camadas de baixo.
-- 13 pontas de pincel, sem loja nem pressão de caneta.
+- 13 pontas de pincel, sem loja.
 - Vídeo: até 240 quadros, lado maior até 1280.
-- Ainda não tem: recuperar histórico do ibisPaint, pressão de caneta, filtro de
+- Ainda não tem: recuperar histórico do ibisPaint, filtro de
   QR Code e modos de cor pra impressão (CMYK).
 
 ## Vídeo do timelapse
