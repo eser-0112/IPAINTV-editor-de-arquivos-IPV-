@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 const std = @import("std");
 const ipv = @import("ipv_reader.zig");
 const c = @import("c");
@@ -108,6 +109,7 @@ const App = struct {
     painting: bool = false,
     pending_press: ?Press = null,
     pen_active: bool = false, // o último sinal veio da caneta (e não do mouse)
+    pen_eraser: bool = false, // a caneta encostou com a ponta de trás
     panning: bool = false,
     running: bool = true,
     hsv: [3]f32 = .{ 0, 0, 0.08 },
@@ -349,7 +351,9 @@ const App = struct {
         _ = u.sliderBar(29, .{ .x = 14, .y = y, .w = w, .h = 36 }, "Fluxo", &set.flow, 0.01, 1);
         y += 44;
         _ = u.sliderBar(30, .{ .x = 14, .y = y, .w = w, .h = 36 }, "Espaçamento", &set.spacing, 0.01, 2);
-        return y + 48;
+        y += 44;
+        if (u.button(.{ .x = 14, .y = y, .w = w, .h = 28 }, "Sem sobrepor", set.no_overlap)) set.no_overlap = !set.no_overlap;
+        return y + 36;
     }
 
     /// "Meus pincéis": a lista dos importados, paginada pro espaço que sobrar.
@@ -879,7 +883,12 @@ const App = struct {
             _ = u.sliderBar(2, .{ .x = x, .y = y, .w = w, .h = 36 }, "Opacidade", &set.opacity, 0.02, 1);
             y += 48;
             _ = u.sliderBar(3, .{ .x = x, .y = y, .w = w, .h = 36 }, "Dureza", &set.hardness, 0, 1);
-            if (e.tool == .brush) self.brushList(y + 52, top_h + height - 6);
+            y += 48;
+            if (e.tool == .brush or e.tool == .special) {
+                if (u.button(full(y), "Sem sobrepor", set.no_overlap)) set.no_overlap = !set.no_overlap;
+                y += 36;
+            }
+            if (e.tool == .brush) self.brushList(y, top_h + height - 6);
             return;
         }
         switch (e.tool) {
@@ -1802,7 +1811,7 @@ const App = struct {
         }
         const mods = c.SDL_GetModState();
         self.painting = true;
-        const press: Press = .{ .p = p, .right = ev.button == c.SDL_BUTTON_RIGHT, .shift = mods & c.SDL_KMOD_SHIFT != 0, .alt = mods & c.SDL_KMOD_ALT != 0 };
+        const press: Press = .{ .p = p, .right = ev.button == c.SDL_BUTTON_RIGHT or (ev.which == c.SDL_PEN_MOUSEID and self.pen_eraser), .shift = mods & c.SDL_KMOD_SHIFT != 0, .alt = mods & c.SDL_KMOD_ALT != 0 };
         if (ev.which == c.SDL_PEN_MOUSEID) {
             // a força da caneta chega logo depois do toque: espera ela pra começar o traço
             self.pending_press = press;
@@ -1950,7 +1959,12 @@ const App = struct {
             },
             c.SDL_EVENT_DROP_FILE => if (ev.drop.data) |file| self.openPath(std.mem.span(file)),
             c.SDL_EVENT_MOUSE_BUTTON_DOWN => self.mouseDown(ev.button),
-            c.SDL_EVENT_PEN_PROXIMITY_IN, c.SDL_EVENT_PEN_MOTION, c.SDL_EVENT_PEN_DOWN => self.pen_active = true,
+            c.SDL_EVENT_PEN_PROXIMITY_IN, c.SDL_EVENT_PEN_MOTION => self.pen_active = true,
+            // vem antes do clique que o SDL cria pra caneta
+            c.SDL_EVENT_PEN_DOWN => {
+                self.pen_active = true;
+                self.pen_eraser = ev.ptouch.eraser;
+            },
             c.SDL_EVENT_PEN_AXIS => {
                 self.pen_active = true;
                 if (ev.paxis.axis == c.SDL_PEN_AXIS_PRESSURE) self.ed.pressure = std.math.clamp(ev.paxis.value, 0, 1);

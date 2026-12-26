@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Interface de modo imediato: cada botão é desenhado e testado no mesmo lugar.
 const std = @import("std");
 const rm = @import("renderer.zig");

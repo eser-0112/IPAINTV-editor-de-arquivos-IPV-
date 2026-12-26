@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Tocar a animação: o quadro segue o relógio e a música acompanha.
 const std = @import("std");
 const c = @import("c");

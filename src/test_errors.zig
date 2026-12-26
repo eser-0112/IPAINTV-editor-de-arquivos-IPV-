@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 const std = @import("std");
 const ipv = @import("ipv_reader.zig");
 const select = @import("select.zig");
@@ -776,4 +777,20 @@ test "força da caneta muda a espessura do traço" {
     stroke(&e, .{ 10, 32 }, .{ 50, 32 });
     try std.testing.expect(alphaAt(&e, 30, 39) > 200); // tamanho cheio
     try std.testing.expectEqual(20, e.opts.brush.size); // a configuração não muda
+}
+
+test "sem sobrepor: passar de novo em baixa opacidade não escurece" {
+    var e = try testEditor();
+    defer e.deinit();
+    e.opts.stabilizer = 0;
+    e.opts.brush.opacity = 0.3;
+    e.opts.brush.no_overlap = true;
+    stroke(&e, .{ 10, 32 }, .{ 50, 32 });
+    const once = alphaAt(&e, 30, 32);
+    stroke(&e, .{ 10, 32 }, .{ 50, 32 });
+    stroke(&e, .{ 30, 10 }, .{ 30, 50 });
+    try std.testing.expectEqual(once, alphaAt(&e, 30, 32));
+    e.opts.brush.no_overlap = false;
+    stroke(&e, .{ 10, 32 }, .{ 50, 32 });
+    try std.testing.expect(alphaAt(&e, 30, 32) > once); // normal soma
 }

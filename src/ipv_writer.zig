@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Grava .ipv do ibisPaint X (experimental). Sai só o estado final: camadas,
 //! imagem composta e tabela; o histórico de desenho fica de fora. O que não foi
 //! decifrado vem de modelos tirados de arquivos reais (src/ipvtpl).

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Vídeo do timelapse: revela o desenho final na ordem dos traços e baldes
 //! gravados no .ipv. Não refaz cada operação do ibisPaint (camadas, borracha e
 //! transformações não são interpretadas), por isso o fim é sempre fiel.

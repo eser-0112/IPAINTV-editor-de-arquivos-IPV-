@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Desfazer/refazer. Todo comando é "uma troca": aplicar de novo desfaz.
 const std = @import("std");
 const reader = @import("ipv_reader.zig");

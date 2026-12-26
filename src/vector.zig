@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Desenho vetorial: as formas ficam guardadas e são redesenhadas, então dá pra
 //! mover pontos e redimensionar sem perder nitidez. Os quadrinhos (moldura) são
 //! formas do tipo `panel`.

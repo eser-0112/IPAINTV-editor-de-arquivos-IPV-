@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Máscaras (seleção e preenchimento). 0 = fora, 255 = dentro.
 const std = @import("std");
 const canvas = @import("canvas.zig");

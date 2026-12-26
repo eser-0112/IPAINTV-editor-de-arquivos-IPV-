@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Pincéis, borracha, borrar, desfoque, caneta especial, estabilizador e réguas.
 const std = @import("std");
 const canvas = @import("canvas.zig");
@@ -153,9 +154,24 @@ pub const Settings = struct {
     spacing: f32 = 0, // fração do tamanho; 0 = o padrão da ponta
     flow: f32 = 1, // abaixo de 1 a tinta vai acumulando
     angle: f32 = 0, // giro da ponta, em graus
+    no_overlap: bool = false, // passar de novo por cima não escurece
     mask: []const u8 = &.{}, // ponta desenhada (mask_side x mask_side), vinda de imagem
     mask_side: u32 = 0,
 };
+
+/// Pinta sem somar: o pixel fica com a maior das duas opacidades, então passar
+/// várias vezes em baixa opacidade dá sempre o mesmo tom.
+fn keepOver(dst: *[4]u8, src: [4]u8, coverage: u32) void {
+    const sa: u32 = (@as(u32, src[3]) * coverage + 127) / 255;
+    if (sa == 0) return;
+    const da: u32 = dst[3];
+    if (sa >= da) {
+        dst.* = .{ src[0], src[1], src[2], @intCast(sa) };
+        return;
+    }
+    // já tem tinta mais forte: só puxa a cor, na proporção (bordas suaves)
+    for (0..3) |i| dst[i] = @intCast((@as(u32, src[i]) * sa + @as(u32, dst[i]) * (da - sa) + da / 2) / da);
+}
 
 /// Fração do tamanho escolhido que a ponta tem com essa força.
 pub fn widthFor(pressure: f32) f32 {
@@ -470,7 +486,7 @@ pub const Stroke = struct {
                         const core = std.math.clamp((@as(f32, @floatFromInt(cov)) / full_cov - 0.8) / 0.2, 0, 1) * 0.9;
                         for (0..3) |i| color[i] += @intFromFloat(@as(f32, @floatFromInt(255 - color[i])) * core);
                     }
-                    canvas.over(&px, color, cov);
+                    if (self.set.no_overlap) keepOver(&px, color, cov) else canvas.over(&px, color, cov);
                 }
                 layer[p * 4 ..][0..4].* = px;
             }

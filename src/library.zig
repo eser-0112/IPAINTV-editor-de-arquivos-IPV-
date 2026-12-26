@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Arquivos do disco: listar pastas, criar, renomear, duplicar, mover e
 //! mandar pra lixeira. Nada é apagado de verdade.
 const std = @import("std");

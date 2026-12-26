@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Leitor de .ipv do ibisPaint X. Mesma lógica do IpvViewer (ipv.py / docs/FORMATO.md).
 const std = @import("std");
 const c = @import("stb");

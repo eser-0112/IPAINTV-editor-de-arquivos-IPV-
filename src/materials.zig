@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Materiais prontos (retículas e texturas geradas na hora).
 const std = @import("std");
 

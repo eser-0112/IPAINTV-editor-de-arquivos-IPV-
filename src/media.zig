@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Vídeo, GIF e WebP passam pelo ffmpeg, se ele estiver instalado.
 const std = @import("std");
 const ipv = @import("ipv_reader.zig");

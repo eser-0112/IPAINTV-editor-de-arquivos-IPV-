@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Escreve PSD com camadas (8 bits, RGBA, sem compressão), que o ibisPaint,
 //! o Krita, o GIMP e o Photoshop abrem.
 const std = @import("std");

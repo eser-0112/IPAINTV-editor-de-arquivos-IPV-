@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Filtros. `value` vai de -1 a 1.
 const std = @import("std");
 const paint = @import("paint.zig");

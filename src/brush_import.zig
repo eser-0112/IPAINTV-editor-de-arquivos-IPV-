@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Pincéis do ibisPaint: lê o QR (IPBZ) de um print e guarda na pasta dos pincéis.
 //! O QR traz só os números do pincel; o desenho da ponta não vem nele, então
 //! pode ser dado à parte, por uma imagem (que também serve pra criar um pincel).

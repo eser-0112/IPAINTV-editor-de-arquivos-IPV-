@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Grava PNG RGBA usando o zlib da própria std.
 const std = @import("std");
 const flate = std.compress.flate;

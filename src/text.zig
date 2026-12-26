@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fonte TrueType do sistema (interface e ferramenta Texto). Sem fonte, a
 //! interface cai pro desenho 5x7 do font.zig.
 const std = @import("std");

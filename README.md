@@ -2,6 +2,9 @@
 
 Abre `.ipv` do ibisPaint X, edita e exporta. Feito em Zig 0.17 + SDL3.
 
+**Sem sobrepor** (painel do Pincel): passar várias vezes em baixa opacidade
+mantém o mesmo tom, sem escurecer onde os traços se cruzam.
+
 ## Rodar (fish, CachyOS)
 
     sudo pacman -S --needed sdl3 ffmpeg
@@ -48,7 +51,7 @@ Abre `.ipv` do ibisPaint X, edita e exporta. Feito em Zig 0.17 + SDL3.
 
 Com mesa digitalizadora (testar com Wacom), a força da caneta muda a espessura
 do traço: de 10% a 100% do tamanho escolhido. Com o mouse vale sempre o tamanho
-cheio. O timelapse do `.ipv` guarda só a espessura média de cada traço.
+cheio. A ponta de trás da caneta (se tiver) apaga. O timelapse do `.ipv` guarda só a espessura média de cada traço.
 
 B pincel, E borracha, G balde, L laço, W varinha, T transformar, I conta-gotas,
 X troca cores, [ ] tamanho, 0 ajusta a tela, F11 tela cheia, Espaço toca,
@@ -113,3 +116,8 @@ histórico do arquivo só é lido enquanto o `.ipv` original é o que está aber
 O que já foi descoberto sobre o `.ipv` está em `docs/FORMATO.md` e sobre o QR de
 pincel em `docs/PINCEIS.md` (mesmos estudos do
 [IpvViewer](https://github.com/eser-0112/IpvViewer)).
+
+## Licença
+
+[AGPL-3.0](LICENSE). O que está em `third_party/` mantém a própria licença (stb:
+MIT ou domínio público; quirc: ISC).

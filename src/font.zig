@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 pub fn glyph(ch_in: u8) [7]u8 {
     const ch: u8 = if (ch_in >= 'a' and ch_in <= 'z') ch_in - 32 else ch_in;
     return switch (ch) {

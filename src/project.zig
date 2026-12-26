@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Projeto próprio (.ipvp): guarda camadas, quadros, vetores e áudio.
 const std = @import("std");
 const c = @import("stb");

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Estado do editor e o que cada ferramenta faz com o documento.
 //! Não depende de janela: dá pra testar sem SDL.
 const std = @import("std");

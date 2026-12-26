@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Composição das camadas e o retângulo "sujo" (só a parte que mudou).
 const std = @import("std");
 const filters = @import("filters.zig");

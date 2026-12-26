@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Transformação por 4 cantos: mover, girar, escalar e distorcer são só jeitos
 //! diferentes de mexer nos cantos.
 const std = @import("std");
