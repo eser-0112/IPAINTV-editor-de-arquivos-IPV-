@@ -1,11 +1,12 @@
-# IPView (editor)
+# IPAINTV (editor)
 
 Abre `.ipv` do ibisPaint X, edita e exporta. Feito em Zig 0.17 + SDL2.
 
 ## Rodar (fish, CachyOS)
 
     sudo pacman -S --needed sdl2-compat ffmpeg
-    cd meu_ipv_editor
+    git clone https://github.com/eser-0112/IPAINTV-editor-de-arquivos-IPV-.git ipaintv
+    cd ipaintv
     zig build run
     zig build run -- "30_Sem Título.ipv"
     zig build test

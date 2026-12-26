@@ -159,7 +159,7 @@ const App = struct {
         };
         var box = std.mem.zeroes(c.SDL_MessageBoxData);
         box.flags = c.SDL_MESSAGEBOX_WARNING;
-        box.title = "IPView";
+        box.title = "IPAINTV";
         box.message = "Projeto nao salvo (Ctrl+P salva). Descartar?";
         box.numbuttons = buttons.len;
         box.buttons = &buttons;
@@ -602,7 +602,7 @@ const App = struct {
         u.panel(.{ .x = 0, .y = 0, .w = w, .h = top_h });
         const name = if (self.ed.project_path orelse self.ed.path) |p| std.fs.path.basename(p) else "sem título";
         var buf: [160]u8 = undefined;
-        u.title("IPView", 14, 8);
+        u.title("IPAINTV", 14, 8);
         u.label(std.fmt.bufPrint(&buf, "{s}{s}", .{ name[0..@min(name.len, 60)], if (self.ed.unsaved) "  • não salvo" else "" }) catch "", 14, 34, ui_mod.muted);
         const items = [_]struct { p: Popup, icon: ui_mod.Icon, name: []const u8 }{
             .{ .p = .view, .icon = .eye, .name = "Exibir" },

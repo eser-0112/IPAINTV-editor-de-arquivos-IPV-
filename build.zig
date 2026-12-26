@@ -40,7 +40,7 @@ pub fn build(b: *std.Build) void {
     });
 
     const exe = b.addExecutable(.{
-        .name = "meu_ipv_editor",
+        .name = "ipaintv",
         .root_module = exe_mod,
     });
     b.installArtifact(exe);

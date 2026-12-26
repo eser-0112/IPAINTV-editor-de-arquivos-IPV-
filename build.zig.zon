@@ -1,7 +1,7 @@
 .{
-    .name = .meu_ipv_editor,
+    .name = .ipaintv,
     .version = "0.1.0",
-    .fingerprint = 0xb12f8dc1fe435539, // o zig sugere um valor no primeiro build; cole o sugerido
+    .fingerprint = 0xda60b32cfbd83ace, // o zig sugere um valor no primeiro build; cole o sugerido
     .dependencies = .{},
     .paths = .{
         "build.zig",
