@@ -15,6 +15,7 @@ const png = @import("png_writer.zig");
 const text = @import("text.zig");
 const psd = @import("psd.zig");
 const ipv_writer = @import("ipv_writer.zig");
+const Trace = @import("trace.zig").Trace;
 const media = @import("media.zig");
 const audio = @import("sound.zig");
 const c = @import("stb");
@@ -76,7 +77,7 @@ pub const Options = struct {
 
 const Drag = union(enum) {
     none,
-    paint: struct { stroke: paint.Stroke, smooth: Point, target: Point },
+    paint: struct { stroke: paint.Stroke, smooth: Point, target: Point, trace: ?Trace },
     shape: struct { a: Point, b: Point },
     lasso,
     move: struct { corner: ?usize, rotate: bool, last: Point },
@@ -313,7 +314,10 @@ pub const Editor = struct {
 
     fn dropDrag(self: *Editor) void {
         switch (self.drag) {
-            .paint => |*p| p.stroke.deinit(self.a),
+            .paint => |*p| {
+                p.stroke.deinit(self.a);
+                if (p.trace) |*t| t.deinit(self.a);
+            },
             .point => |*p| p.saved.deinit(self.a),
             else => {},
         }
@@ -365,7 +369,13 @@ pub const Editor = struct {
                     else => self.opts.brush,
                 };
                 const stroke = paint.Stroke.begin(self.a, self.layer().pixels, d.canvas_width, d.canvas_height, set, self.color, mode, self.opts.ruler, self.selection, p) catch return;
-                self.drag = .{ .paint = .{ .stroke = stroke, .smooth = p, .target = p } };
+                // só tinta vai pro timelapse; borracha, borrar e desfocar ficam de fora
+                var trace: ?Trace = null;
+                if (mode == .paint) {
+                    trace = .{ .color = self.color[0..3].*, .size = set.size };
+                    trace.?.add(self.a, p) catch {};
+                }
+                self.drag = .{ .paint = .{ .stroke = stroke, .smooth = p, .target = p, .trace = trace } };
                 if (self.drag.paint.stroke.to(self.a, self.layer().pixels, p)) |r| self.touch(r);
             },
             .wand => self.magicWand(p, combine),
@@ -421,6 +431,7 @@ pub const Editor = struct {
                 // estabilizador: o pincel "persegue" o mouse
                 const k = 1 - std.math.clamp(self.opts.stabilizer, 0, 0.95);
                 s.smooth = .{ s.smooth[0] + (p[0] - s.smooth[0]) * k, s.smooth[1] + (p[1] - s.smooth[1]) * k };
+                if (s.trace) |*t| t.add(self.a, s.smooth) catch {};
                 if (s.stroke.follow(self.a, self.layer().pixels, s.smooth)) |r| self.touch(r);
             },
             .shape => |*s| {
@@ -466,7 +477,15 @@ pub const Editor = struct {
                 // alcança o ponto final antes de fechar o traço
                 if (s.stroke.follow(self.a, self.layer().pixels, s.target)) |r| self.touch(r);
                 if (s.stroke.finish(self.a, self.layer().pixels)) |r| self.touch(r);
-                if (s.stroke.bounds != null) self.commit(self.active, s.stroke.before, false);
+                if (s.trace) |*t| t.add(self.a, s.target) catch {};
+                if (s.stroke.bounds != null) {
+                    self.commit(self.active, s.stroke.before, false);
+                    if (s.trace) |t| {
+                        self.history.attach(self.a, t);
+                        s.trace = null;
+                    }
+                }
+                if (s.trace) |*t| t.deinit(self.a);
                 s.stroke.deinit(self.a);
             },
             .shape => |s| self.finishShape(s.a, s.b),
@@ -1564,7 +1583,10 @@ pub const Editor = struct {
         copy.layers = list;
         onWhite(flat);
         const now = std.Io.Timestamp.now(self.io, .real).nanoseconds;
+        const traces = try self.history.traces(self.a);
+        defer self.a.free(traces);
         return ipv_writer.encode(self.a, copy, flat, .{
+            .traces = traces,
             .title = std.fs.path.basename(self.stem()),
             .time = @as(f64, @floatFromInt(now)) / 1e9,
             .seed = @truncate(@as(u96, @bitCast(now))),

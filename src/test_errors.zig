@@ -722,3 +722,43 @@ test "modos de mistura do ipv: ida e volta" {
     for (std.enums.values(canvas.Blend)) |m| try std.testing.expectEqual(m, reader.blendFromCode(reader.blendCode(m)));
     try std.testing.expectEqual(canvas.Blend.screen, reader.blendFromCode(9));
 }
+
+test "timelapse: só os traços que valem, sem borracha" {
+    const a = std.testing.allocator;
+    var e = try testEditor();
+    defer e.deinit();
+    stroke(&e, .{ 2, 2 }, .{ 20, 20 });
+    stroke(&e, .{ 2, 20 }, .{ 20, 2 });
+    e.undo(false);
+    var list = try e.history.traces(a);
+    try std.testing.expectEqual(@as(usize, 1), list.len);
+    a.free(list);
+    e.undo(true);
+    e.history.max_size = 1; // o traço antigo sai do desfazer, mas fica no timelapse
+    stroke(&e, .{ 5, 5 }, .{ 6, 9 });
+    list = try e.history.traces(a);
+    defer a.free(list);
+    try std.testing.expectEqual(@as(usize, 3), list.len);
+
+    const writer = @import("ipv_writer.zig");
+    const doc = e.doc.?;
+    const data = try writer.encode(a, doc, doc.layers.items[0].pixels, .{ .title = "t", .time = 1.8e9, .seed = 1, .frame = 0, .traces = list });
+    defer a.free(data);
+    var p: usize = 0;
+    var strokes: usize = 0;
+    var snapshots: usize = 0;
+    while (p < data.len) {
+        const kind = std.mem.readInt(u32, data[p..][0..4], .big);
+        const n = std.mem.readInt(u32, data[p + 4 ..][0..4], .big);
+        try std.testing.expectEqual(-@as(i32, @intCast(n + 8)), std.mem.readInt(i32, data[p + 8 + n ..][0..4], .big));
+        if (kind == 0x02000300) {
+            const points = std.mem.readInt(u32, data[p + 8 + 36 ..][0..4], .big);
+            try std.testing.expectEqual(40 + points * 28 + 526, n);
+            strokes += 1;
+        }
+        if (kind == 0x03000600) snapshots += 1;
+        p += 12 + n;
+    }
+    try std.testing.expectEqual(@as(usize, 3), strokes);
+    try std.testing.expectEqual(@as(usize, 2), snapshots);
+}

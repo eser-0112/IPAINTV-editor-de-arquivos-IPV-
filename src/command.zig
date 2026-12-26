@@ -4,6 +4,7 @@ const reader = @import("ipv_reader.zig");
 const Document = reader.Document;
 const Layer = reader.Layer;
 const vector = @import("vector.zig");
+const Trace = @import("trace.zig").Trace;
 const Rect = @import("canvas.zig").Rect;
 
 pub const Change = union(enum) {
@@ -96,12 +97,52 @@ pub fn capture(a: std.mem.Allocator, layer: usize, rect: Rect, source: []const u
 }
 
 /// `chain` = desfaz junto com o anterior.
-const Entry = struct { change: Change, chain: bool };
+const Entry = struct {
+    change: Change,
+    chain: bool,
+    trace: ?Trace = null,
+
+    fn deinit(self: *Entry, a: std.mem.Allocator) void {
+        self.change.deinit(a);
+        if (self.trace) |*t| t.deinit(a);
+    }
+};
 
 pub const History = struct {
     undo_list: std.ArrayList(Entry) = .empty,
     redo_list: std.ArrayList(Entry) = .empty,
     max_size: usize = 60,
+    /// Traços de entradas antigas que já saíram do desfazer.
+    old_traces: std.ArrayList(Trace) = .empty,
+
+    /// Prende o traço na última mudança (desfazer leva o traço junto).
+    pub fn attach(self: *History, a: std.mem.Allocator, trace: Trace) void {
+        var t = trace;
+        const n = self.undo_list.items.len;
+        if (n == 0 or self.undo_list.items[n - 1].trace != null) return t.deinit(a);
+        self.undo_list.items[n - 1].trace = t;
+    }
+
+    /// Traços que valem agora, do mais antigo ao mais novo. Só a lista é do chamador.
+    pub fn traces(self: *const History, a: std.mem.Allocator) ![]Trace {
+        var out: std.ArrayList(Trace) = .empty;
+        errdefer out.deinit(a);
+        try out.appendSlice(a, self.old_traces.items);
+        for (self.undo_list.items) |e| {
+            if (e.trace) |t| try out.append(a, t);
+        }
+        return out.toOwnedSlice(a);
+    }
+
+    fn drop(self: *History, a: std.mem.Allocator) void {
+        var old = self.undo_list.orderedRemove(0);
+        if (old.trace) |t| {
+            if (self.old_traces.append(a, t)) |_| {
+                old.trace = null;
+            } else |_| {}
+        }
+        old.deinit(a);
+    }
 
     /// Fica dono de `change`, inclusive se der erro.
     pub fn push(self: *History, a: std.mem.Allocator, change: Change, chain: bool) !void {
@@ -110,12 +151,10 @@ pub const History = struct {
         try self.undo_list.ensureUnusedCapacity(a, 1);
         clear(a, &self.redo_list);
         while (self.undo_list.items.len >= self.max_size) {
-            var old = self.undo_list.orderedRemove(0);
-            old.change.deinit(a);
+            self.drop(a);
             // não deixa sobrar metade de um grupo
             while (self.undo_list.items.len > 0 and self.undo_list.items[0].chain) {
-                var more = self.undo_list.orderedRemove(0);
-                more.change.deinit(a);
+                self.drop(a);
             }
         }
         self.undo_list.appendAssumeCapacity(.{ .change = owned, .chain = chain });
@@ -157,13 +196,15 @@ pub const History = struct {
     }
 
     fn clear(a: std.mem.Allocator, list: *std.ArrayList(Entry)) void {
-        for (list.items) |*e| e.change.deinit(a);
+        for (list.items) |*e| e.deinit(a);
         list.clearRetainingCapacity();
     }
 
     pub fn deinit(self: *History, a: std.mem.Allocator) void {
         clear(a, &self.undo_list);
         clear(a, &self.redo_list);
+        for (self.old_traces.items) |*t| t.deinit(a);
+        self.old_traces.deinit(a);
         self.undo_list.deinit(a);
         self.redo_list.deinit(a);
     }

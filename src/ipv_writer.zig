@@ -4,6 +4,7 @@
 const std = @import("std");
 const reader = @import("ipv_reader.zig");
 const png = @import("png_writer.zig");
+const Trace = @import("trace.zig").Trace;
 
 const Allocator = std.mem.Allocator;
 const Bytes = std.ArrayList(u8);
@@ -20,7 +21,63 @@ const animation = Template{
     .tail = @embedFile("ipvtpl/anim_tail.bin"),
 };
 
+// timelapse: os blocos de um arquivo real de um traço, com os traços trocados
+const hist_head = @embedFile("ipvtpl/hist_head.bin");
+const hist_stroke = @embedFile("ipvtpl/hist_stroke.bin");
+const hist_tail = @embedFile("ipvtpl/hist_tail.bin");
+
+/// Regrava registros prontos com a hora nova.
+fn stamped(a: Allocator, o: *Bytes, records: []const u8, time: f64) !void {
+    var p: usize = 0;
+    while (p + 12 <= records.len) {
+        const kind = std.mem.readInt(u32, records[p..][0..4], .big);
+        const n = std.mem.readInt(u32, records[p + 4 ..][0..4], .big);
+        const body = try a.dupe(u8, records[p + 8 ..][0..n]);
+        defer a.free(body);
+        std.mem.writeInt(u64, body[0..8], @bitCast(time), .big);
+        try record(a, o, kind, body);
+        p += 12 + n;
+    }
+}
+
+fn history(a: Allocator, o: *Bytes, traces: []const Trace, time: f64) !void {
+    try stamped(a, o, hist_head, time);
+    var point_time: f64 = @bitCast(std.mem.readInt(u64, hist_stroke[48..56], .big));
+    var at = time;
+    const marker = "\x00\x00\x27\x22\x00\x00\x00\x01";
+    var body: Bytes = .empty;
+    defer body.deinit(a);
+    for (traces) |t| {
+        if (t.points.items.len == 0) continue;
+        const end = at + @as(f64, @floatFromInt(t.points.items.len)) * 0.016;
+        body.clearRetainingCapacity();
+        try float(a, &body, at);
+        try float(a, &body, end);
+        try body.appendSlice(a, hist_stroke[16..28]);
+        try body.appendSlice(a, &.{ t.color[0], t.color[1], t.color[2], 255 });
+        try body.appendSlice(a, hist_stroke[32..36]);
+        try int(a, &body, u32, @intCast(t.points.items.len));
+        for (t.points.items) |p| {
+            try body.appendSlice(a, "\x02\x00\x03\x01\x00\x00\x00\x10");
+            try float(a, &body, point_time);
+            try int(a, &body, u32, @bitCast(p[0]));
+            try int(a, &body, u32, @bitCast(p[1]));
+            try int(a, &body, i32, -24);
+            point_time += 0.016;
+        }
+        const tail_at = body.items.len;
+        try body.appendSlice(a, hist_stroke[hist_stroke.len - 526 ..]);
+        const k = std.mem.find(u8, body.items[tail_at..], marker) orelse return error.BadTemplate;
+        std.mem.writeInt(u32, body.items[tail_at + k + 8 ..][0..4], @bitCast(t.size), .big);
+        try record(a, o, 0x02000300, body.items);
+        at = end + 0.1;
+    }
+    try stamped(a, o, hist_tail, at);
+}
+
 pub const Info = struct {
+    /// Traços do pincel, na ordem, pro timelapse (vazio = sem histórico).
+    traces: []const Trace = &.{},
     title: []const u8,
     /// Segundos desde 1970.
     time: f64,
@@ -263,6 +320,7 @@ pub fn encode(a: Allocator, doc: reader.Document, composite: []const u8, info: I
     try body.appendSlice(a, t.session);
     std.mem.writeInt(u64, body.items[4..12], @bitCast(info.time), .big);
     try record(a, &o, 0x01000200, body.items);
+    if (info.traces.len > 0 and !animated) try history(a, &o, info.traces, info.time);
 
     // ids: camadas de 0 a n-1, pastas (e quadros) depois
     for (layers, 0..) |l, i| try layerImage(a, &o, info.time, @intCast(i), w, h, l.pixels);
