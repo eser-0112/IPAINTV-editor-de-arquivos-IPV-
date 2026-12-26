@@ -837,3 +837,16 @@ test "o .ptv guarda o histórico do timelapse" {
     try back.open(path);
     try std.testing.expectEqual(0, back.history.old_traces.items.len);
 }
+
+test "pressão pode controlar a opacidade em vez do tamanho" {
+    var e = try testEditor();
+    defer e.deinit();
+    e.opts.stabilizer = 0;
+    e.opts.brush.size = 20;
+    e.opts.brush.pressure_size = false;
+    e.opts.brush.pressure_opacity = true;
+    e.pressure = 0.4;
+    stroke(&e, .{ 10, 32 }, .{ 50, 32 });
+    try std.testing.expect(alphaAt(&e, 30, 39) > 0); // largura cheia
+    try std.testing.expect(alphaAt(&e, 30, 32) > 90 and alphaAt(&e, 30, 32) < 140); // 46%
+}

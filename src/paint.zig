@@ -155,6 +155,9 @@ pub const Settings = struct {
     flow: f32 = 1, // abaixo de 1 a tinta vai acumulando
     angle: f32 = 0, // giro da ponta, em graus
     no_overlap: bool = false, // passar de novo por cima não escurece
+    // o que a força da caneta controla
+    pressure_size: bool = true,
+    pressure_opacity: bool = false,
     mask: []const u8 = &.{}, // ponta desenhada (mask_side x mask_side), vinda de imagem
     mask_side: u32 = 0,
 };
@@ -173,7 +176,7 @@ fn keepOver(dst: *[4]u8, src: [4]u8, coverage: u32) void {
     for (0..3) |i| dst[i] = @intCast((@as(u32, src[i]) * sa + @as(u32, dst[i]) * (da - sa) + da / 2) / da);
 }
 
-/// Fração do tamanho escolhido que a ponta tem com essa força.
+/// Fração do tamanho (ou da opacidade) escolhido que vale com essa força.
 pub fn widthFor(pressure: f32) f32 {
     return 0.1 + 0.9 * std.math.clamp(pressure, 0, 1);
 }
@@ -196,6 +199,7 @@ pub const Stroke = struct {
     travelled: f32 = 0,
     pressure: f32 = 1, // força da caneta no próximo ponto (0..1)
     pressed: f32 = 1, // força no último ponto desenhado
+    ink: f32 = 1, // fração da opacidade no carimbo atual
     axis: ?Point = null, // direção escolhida nas réguas de várias direções
     raw: ?Point = null, // último ponto do mouse (réguas curvas)
     since_scatter: f32 = 1e9,
@@ -213,6 +217,10 @@ pub const Stroke = struct {
         a.free(self.before);
         a.free(self.coverage);
         if (self.carry.len > 0) a.free(self.carry);
+    }
+
+    pub fn sizeFor(self: *const Stroke, pressure: f32) f32 {
+        return if (self.set.pressure_size) widthFor(pressure) else 1;
     }
 
     fn spacing(self: *const Stroke) f32 {
@@ -330,7 +338,7 @@ pub const Stroke = struct {
         defer self.set.size = base;
         const from_force = self.pressed;
         self.pressed = self.pressure;
-        self.set.size = base * widthFor(self.pressure);
+        self.set.size = base * self.sizeFor(self.pressure);
         const step = self.spacing();
         const first = self.travelled == 0 and self.since_scatter == 1e9;
         const scatter = switch (self.set.tip) {
@@ -346,7 +354,9 @@ pub const Stroke = struct {
         while (i <= n) : (i += 1) {
             const t: f32 = if (n == 0) 1.0 else @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n));
             const q: Point = .{ self.last[0] + dx * t, self.last[1] + dy * t };
-            self.set.size = base * widthFor(from_force + (self.pressure - from_force) * t);
+            const force = from_force + (self.pressure - from_force) * t;
+            self.set.size = base * self.sizeFor(force);
+            self.ink = if (self.set.pressure_opacity) widthFor(force) else 1;
             const inc = if (n == 0) 0 else dist / @as(f32, @floatFromInt(n));
             self.travelled += inc;
             self.since_scatter += inc;
@@ -464,7 +474,7 @@ pub const Stroke = struct {
                     k *= std.math.clamp((grain - 0.3) * 2.4, 0, 1);
                 }
                 const p = @as(usize, y) * self.width + x;
-                const limit = self.set.opacity * (if (self.set.tip == .marker) @as(f32, 0.55) else 1.0);
+                const limit = self.set.opacity * self.ink * (if (self.set.tip == .marker) @as(f32, 0.55) else 1.0);
                 const full = @as(f32, @floatFromInt(self.selected(p)));
                 var cov: u8 = @intFromFloat(k * limit * full);
                 if (self.set.flow < 1 and self.mode == .paint) { // acumula até a opacidade

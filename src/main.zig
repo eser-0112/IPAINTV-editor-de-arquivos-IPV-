@@ -327,6 +327,15 @@ const App = struct {
         brush_import.saveTip(self.io, self.brush_dir, &self.brushes.items[i]) catch |err| self.fail(err);
     }
 
+    /// O que a força da caneta muda neste pincel.
+    fn pressureButtons(self: *App, set: *paint.Settings, y: f32) void {
+        const u = &self.ui;
+        u.label("Pressão muda:", 14, y + 2, ui_mod.muted);
+        const half_w: f32 = (props_w - 28 - 4) / 2;
+        if (u.button(.{ .x = 14, .y = y + 22, .w = half_w, .h = 26 }, "Tamanho", set.pressure_size)) set.pressure_size = !set.pressure_size;
+        if (u.button(.{ .x = 18 + half_w, .y = y + 22, .w = half_w, .h = 26 }, "Opacidade", set.pressure_opacity)) set.pressure_opacity = !set.pressure_opacity;
+    }
+
     /// Controles do pincel importado em uso: ponta e os números que vieram no QR.
     fn brushProps(self: *App, set: *paint.Settings, y0: f32) f32 {
         const u = &self.ui;
@@ -353,7 +362,9 @@ const App = struct {
         _ = u.sliderBar(30, .{ .x = 14, .y = y, .w = w, .h = 36 }, "Espaçamento", &set.spacing, 0.01, 2);
         y += 44;
         if (u.button(.{ .x = 14, .y = y, .w = w, .h = 28 }, "Sem sobrepor", set.no_overlap)) set.no_overlap = !set.no_overlap;
-        return y + 36;
+        y += 32;
+        self.pressureButtons(set, y);
+        return y + 56;
     }
 
     /// "Meus pincéis": a lista dos importados, paginada pro espaço que sobrar.
@@ -886,7 +897,9 @@ const App = struct {
             y += 48;
             if (e.tool == .brush or e.tool == .special) {
                 if (u.button(full(y), "Sem sobrepor", set.no_overlap)) set.no_overlap = !set.no_overlap;
-                y += 36;
+                y += 32;
+                self.pressureButtons(set, y);
+                y += 56;
             }
             if (e.tool == .brush) self.brushList(y, top_h + height - 6);
             return;

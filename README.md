@@ -49,8 +49,9 @@ mantém o mesmo tom, sem escurecer onde os traços se cruzam.
 
 ## Atalhos
 
-Com mesa digitalizadora (testar com Wacom), a força da caneta muda a espessura
-do traço: de 10% a 100% do tamanho escolhido. Com o mouse vale sempre o tamanho
+Com mesa digitalizadora, a força da caneta muda o tamanho do traço e, se ligado
+em "Pressão muda" (painel do Pincel), também a opacidade: de 10% a 100% do
+valor escolhido. Com o mouse vale sempre o tamanho
 cheio. A ponta de trás da caneta (se tiver) apaga. O timelapse do `.ipv` guarda só a espessura média de cada traço.
 
 B pincel, E borracha, G balde, L laço, W varinha, T transformar, I conta-gotas,

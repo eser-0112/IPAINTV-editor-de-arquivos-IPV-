@@ -415,7 +415,7 @@ pub const Editor = struct {
                     trace = .{ .color = self.color[0..3].*, .size = set.size };
                     trace.?.add(self.a, p) catch {};
                 }
-                self.drag = .{ .paint = .{ .stroke = stroke, .smooth = p, .target = p, .trace = trace, .width_sum = paint.widthFor(self.pressure), .width_count = 1 } };
+                self.drag = .{ .paint = .{ .stroke = stroke, .smooth = p, .target = p, .trace = trace, .width_sum = stroke.sizeFor(self.pressure), .width_count = 1 } };
                 if (self.drag.paint.stroke.to(self.a, self.layer().pixels, p)) |r| self.touch(r);
             },
             .wand => self.magicWand(p, combine),
@@ -473,7 +473,7 @@ pub const Editor = struct {
                 s.smooth = .{ s.smooth[0] + (p[0] - s.smooth[0]) * k, s.smooth[1] + (p[1] - s.smooth[1]) * k };
                 if (s.trace) |*t| t.add(self.a, s.smooth) catch {};
                 s.stroke.pressure = self.pressure;
-                s.width_sum += paint.widthFor(self.pressure);
+                s.width_sum += s.stroke.sizeFor(self.pressure);
                 s.width_count += 1;
                 if (s.stroke.follow(self.a, self.layer().pixels, s.smooth)) |r| self.touch(r);
             },
