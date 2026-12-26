@@ -107,3 +107,9 @@ desenho final na ordem dos traços e baldes; não é uma cópia do replay do
 ibisPaint (erros apagados e trocas de camada não aparecem). Só pra desenho, e o
 histórico do arquivo só é lido enquanto o `.ipv` original é o que está aberto
 (projeto `.ipvp` salvo não guarda).
+
+## Formato dos arquivos
+
+O que já foi descoberto sobre o `.ipv` está em `docs/FORMATO.md` e sobre o QR de
+pincel em `docs/PINCEIS.md` (mesmos estudos do
+[IpvViewer](https://github.com/eser-0112/IpvViewer)).
