@@ -1,0 +1,12 @@
+.{
+    .name = .meu_ipv_editor,
+    .version = "0.1.0",
+    .fingerprint = 0xb12f8dc1fe435539, // o zig sugere um valor no primeiro build; cole o sugerido
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "third_party",
+    },
+}
