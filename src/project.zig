@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Projeto próprio (.ipvp): guarda camadas, quadros, vetores e áudio.
+//! Projeto próprio (.ptv): guarda camadas, quadros, vetores e áudio.
 const std = @import("std");
 const c = @import("stb");
 const reader = @import("ipv_reader.zig");

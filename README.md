@@ -44,7 +44,7 @@ mantém o mesmo tom, sem escurecer onde os traços se cruzam.
   nada é apagado de verdade).
 - Exportar: PNG, JPG, BMP, WebP, PSD com camadas, GIF, MP4 e `.ipv`
   (experimental).
-- Arrastar pra janela: `.ipv`/`.ipvp` abre, imagem vira camada, vídeo vira
+- Arrastar pra janela: `.ipv`/`.ptv` abre, imagem vira camada, vídeo vira
   animação, áudio entra na animação aberta.
 
 ## Atalhos
@@ -92,7 +92,9 @@ O leitor de QR é o [quirc](https://github.com/dlbeer/quirc) (licença ISC, em `
   que já existia não aparecem no replay, e animação sai sem histórico.
   Também sai sem áudio; vetor e texto
   viram pixels; todos os modos de mistura do editor são gravados; camada de ajuste vai aplicada nas de baixo.
-- Para converter `.ipvp` em `.ipv`: abra o projeto e use Arquivos > Exportar >
+- O projeto do editor agora é `.ptv`. Os `.ipvp` antigos continuam abrindo; ao
+  salvar de novo, saem como `.ptv`.
+- Para converter `.ptv` em `.ipv`: abra o projeto e use Arquivos > Exportar >
   IPV do ibisPaint.
 - Projetos salvos por esta versão não abrem na anterior (os antigos abrem nesta).
 - O áudio começa no quadro 1 e é cortado quando a animação acaba.
@@ -109,7 +111,7 @@ que tenha histórico, ou desenhe no editor, e sai um MP4 de 17 s. Ele revela o
 desenho final na ordem dos traços e baldes; não é uma cópia do replay do
 ibisPaint (erros apagados e trocas de camada não aparecem). Só pra desenho, e o
 histórico do arquivo só é lido enquanto o `.ipv` original é o que está aberto
-(projeto `.ipvp` salvo não guarda).
+(projeto `.ptv` salvo não guarda).
 
 ## Formato dos arquivos
 

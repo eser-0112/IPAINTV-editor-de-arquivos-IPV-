@@ -12,7 +12,7 @@ pub const Item = struct {
 };
 
 pub fn isArt(name: []const u8) bool {
-    return std.ascii.endsWithIgnoreCase(name, ".ipv") or std.ascii.endsWithIgnoreCase(name, ".ipvp");
+    return std.ascii.endsWithIgnoreCase(name, ".ipv") or std.ascii.endsWithIgnoreCase(name, ".ptv") or std.ascii.endsWithIgnoreCase(name, ".ipvp");
 }
 
 fn less(_: void, x: Item, y: Item) bool {

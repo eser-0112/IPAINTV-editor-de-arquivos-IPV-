@@ -269,7 +269,7 @@ test "juntar camadas e desfazer" {
     try std.testing.expectEqual(3, e.doc.?.layers.items.len);
 }
 
-test "projeto .ipvp ida e volta, e PSD" {
+test "projeto .ptv ida e volta, e PSD" {
     const a = std.testing.allocator;
     var e = try testEditor();
     defer e.deinit();
@@ -793,4 +793,19 @@ test "sem sobrepor: passar de novo em baixa opacidade não escurece" {
     e.opts.brush.no_overlap = false;
     stroke(&e, .{ 10, 32 }, .{ 50, 32 });
     try std.testing.expect(alphaAt(&e, 30, 32) > once); // normal soma
+}
+
+test "projeto .ipvp antigo abre e não é sobrescrito" {
+    const a = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var buf: [128]u8 = undefined;
+    const path = try std.fmt.bufPrint(&buf, ".zig-cache/tmp/{s}/velho.ipvp", .{tmp.sub_path});
+    var e = try testEditor();
+    defer e.deinit();
+    const data = try project.encode(a, e.doc.?);
+    defer a.free(data);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "velho.ipvp", .data = data });
+    try e.open(path);
+    try std.testing.expect(e.project_path == null);
 }

@@ -189,7 +189,8 @@ pub const Editor = struct {
     }
 
     pub fn open(self: *Editor, path: []const u8) !void {
-        const own = std.ascii.endsWithIgnoreCase(path, ".ipvp");
+        // .ipvp é o nome antigo do projeto: continua abrindo
+        const own = std.ascii.endsWithIgnoreCase(path, ".ptv") or std.ascii.endsWithIgnoreCase(path, ".ipvp");
         var doc: ipv.Document = undefined;
         if (own) {
             const data = try std.Io.Dir.cwd().readFileAlloc(self.io, path, self.a, .limited(512 * 1024 * 1024));
@@ -202,7 +203,8 @@ pub const Editor = struct {
         };
         defer self.a.free(copy);
         try self.adopt(doc, copy);
-        if (own) self.project_path = try self.a.dupe(u8, copy);
+        // projeto .ipvp antigo não é regravado: o próximo salvar cria um .ptv
+        if (own and !std.ascii.endsWithIgnoreCase(copy, ".ipvp")) self.project_path = try self.a.dupe(u8, copy);
     }
 
     pub fn newCanvas(self: *Editor, w: u32, h: u32, animation: bool) !void {
@@ -1830,7 +1832,7 @@ pub const Editor = struct {
         self.invalidate();
     }
 
-    /// Salva o projeto com camadas (.ipvp).
+    /// Salva o projeto com camadas (.ptv).
     pub fn saveProject(self: *Editor) void {
         if (self.doc == null) return;
         self.finish();
@@ -1844,7 +1846,7 @@ pub const Editor = struct {
             std.Io.Dir.cwd().rename(tmp, std.Io.Dir.cwd(), p, self.io) catch return self.say("Falha ao salvar", .{});
             self.say("Projeto salvo: {s}", .{std.fs.path.basename(p)});
         } else {
-            const name = self.writeNew(&buf, "", "ipvp", data) catch |err| return self.say("Falha ao salvar: {s}", .{@errorName(err)});
+            const name = self.writeNew(&buf, "", "ptv", data) catch |err| return self.say("Falha ao salvar: {s}", .{@errorName(err)});
             self.project_path = self.a.dupe(u8, name) catch null;
             self.say("Projeto salvo: {s}", .{std.fs.path.basename(name)});
         }
