@@ -1555,7 +1555,7 @@ pub const Editor = struct {
     }
 
     /// .ipv experimental: sem áudio; camadas vetoriais e de texto viram pixels;
-    /// dos modos de mistura, só Normal e Multiplicar.
+    /// os modos de mistura do editor vão com os códigos do ibisPaint.
     fn encodeIpv(self: *Editor, flat: []u8) ![]u8 {
         var list = try self.bakeLayers();
         defer self.freeLayers(&list);

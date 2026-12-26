@@ -715,3 +715,10 @@ test "ponta de imagem: PNG preto no branco vira máscara cortada" {
     try std.testing.expectEqual(256, n.side);
     try std.testing.expectEqual(255, n.px[256 * 128 + 128]);
 }
+
+test "modos de mistura do ipv: ida e volta" {
+    const reader = @import("ipv_reader.zig");
+    const canvas = @import("canvas.zig");
+    for (std.enums.values(canvas.Blend)) |m| try std.testing.expectEqual(m, reader.blendFromCode(reader.blendCode(m)));
+    try std.testing.expectEqual(canvas.Blend.screen, reader.blendFromCode(9));
+}

@@ -215,7 +215,7 @@ fn writeTable(a: Allocator, o: *Bytes, doc: reader.Document, selected: u32) !Tre
         if (depth > 0) open[depth - 1].child = @intCast(i);
         frame.child = @intCast(i);
         const flags: u8 = @as(u8, @intFromBool(l.visible)) | (@as(u8, @intFromBool(l.clip)) << 1);
-        try layerEntry(a, o, @intCast(i), flags, l.opacity, if (l.blend == .multiply) 2 else 0, l.name[0..l.name_len], parent);
+        try layerEntry(a, o, @intCast(i), flags, l.opacity, reader.blendCode(l.blend), l.name[0..l.name_len], parent);
         const last = i + 1 == layers.len or (animated and layers[i + 1].frame != l.frame);
         if (last) {
             while (depth > 0) : (depth -= 1) try closeFolder(a, o, doc, open[0..depth], frame.id);

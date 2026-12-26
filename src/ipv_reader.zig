@@ -276,7 +276,33 @@ const Record = struct {
 };
 
 /// Uma linha da tabela de camadas.
-const Entry = struct { id: i32, parent: i32, visible: bool, opacity: f32, folder: bool, clip: bool, multiply: bool, name: []const u8 };
+/// Códigos de modo de mistura na tabela de camadas, confirmados com um arquivo do
+/// ibisPaint em que cada camada tinha o nome do modo. Os outros viram Normal.
+pub fn blendFromCode(code: u32) canvas.Blend {
+    return switch (code) {
+        1 => .add,
+        2 => .multiply,
+        5 => .overlay,
+        9 => .screen,
+        13 => .darken,
+        17 => .lighten,
+        else => .normal,
+    };
+}
+
+pub fn blendCode(mode: canvas.Blend) u32 {
+    return switch (mode) {
+        .normal => 0,
+        .add => 1,
+        .multiply => 2,
+        .overlay => 5,
+        .screen => 9,
+        .darken => 13,
+        .lighten => 17,
+    };
+}
+
+const Entry = struct { id: i32, parent: i32, visible: bool, opacity: f32, folder: bool, clip: bool, blend: canvas.Blend, name: []const u8 };
 const Span = struct { start: usize, end: usize };
 
 const Records = struct {
@@ -322,7 +348,7 @@ fn readRecords(allocator: std.mem.Allocator, data: []const u8) !Records {
             .opacity = @bitCast(readU32(rec.body, 5)),
             .parent = @bitCast(readU32(rec.body, 31 + name_len)),
             .clip = rec.body[4] & 2 != 0,
-            .multiply = readU32(rec.body, 9) == 2, // os outros modos ainda não são conhecidos
+            .blend = blendFromCode(readU32(rec.body, 9)),
             .name = rec.body[23..][0..name_len],
             .folder = kind == 3,
         });
@@ -418,7 +444,7 @@ fn pickFromTable(
             .frame = slot.value_ptr.*,
             .visible = visible,
             .clip = e.clip,
-            .blend = if (e.multiply) .multiply else .normal,
+            .blend = e.blend,
             .name = e.name,
             .folder = folder,
             .opacity = if (std.math.isNan(opacity)) 255 else @intFromFloat(@round(opacity * 255)),

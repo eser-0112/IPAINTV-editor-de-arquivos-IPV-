@@ -82,8 +82,7 @@ O leitor de QR é o [quirc](https://github.com/dlbeer/quirc) (licença ISC, em `
 - Exportar para `.ipv` é **experimental**: o arquivo abre e dá pra editar no
   ibisPaint, mas o timelapse não roda, porque sai só o estado final (sem
   histórico de desenho). Também sai sem áudio; vetor e texto
-  viram pixels; dos modos de mistura só Normal e Multiplicar (os outros saem
-  como Normal); camada de ajuste vai aplicada nas de baixo.
+  viram pixels; todos os modos de mistura do editor são gravados; camada de ajuste vai aplicada nas de baixo.
 - Para converter `.ipvp` em `.ipv`: abra o projeto e use Arquivos > Exportar >
   IPV do ibisPaint.
 - Projetos salvos por esta versão não abrem na anterior (os antigos abrem nesta).
