@@ -171,6 +171,7 @@ pub const Stroke = struct {
     bounds: ?Rect = null,
     start: Point,
     last: Point,
+    pending: ?Point = null, // último ponto do mouse ainda não alcançado pela curva
     travelled: f32 = 0,
     axis: ?Point = null, // direção escolhida nas réguas de várias direções
     raw: ?Point = null, // último ponto do mouse (réguas curvas)
@@ -195,7 +196,7 @@ pub const Stroke = struct {
         const k: f32 = switch (self.set.tip) {
             .stars, .hearts, .bubbles => 1.1,
             .sparkle => 0.6,
-            .airbrush => 0.15,
+            .airbrush, .neon => 0.04,
             else => if (self.mode == .blur) 0.3 else 0.08,
         };
         const own = @max(self.set.size * k, 0.5);
@@ -234,6 +235,37 @@ pub const Stroke = struct {
 
     fn custom(self: *const Stroke) bool {
         return self.set.spacing > 0 and self.mode == .paint;
+    }
+
+    /// Como o `to`, mas pra mão livre: liga os pontos do mouse por curvas em vez
+    /// de retas. A linha fica meio passo atrás; o `finish` completa.
+    pub fn follow(self: *Stroke, a: std.mem.Allocator, layer: []u8, p: Point) ?Rect {
+        switch (self.ruler.kind) {
+            .off, .mirror_x, .mirror_y, .kaleido => {},
+            else => return self.to(a, layer, p),
+        }
+        const ctrl = self.pending orelse self.last;
+        if (ctrl[0] == p[0] and ctrl[1] == p[1]) return null;
+        const from = self.last;
+        const mid: Point = .{ (ctrl[0] + p[0]) / 2, (ctrl[1] + p[1]) / 2 };
+        const len = std.math.hypot(ctrl[0] - from[0], ctrl[1] - from[1]) + std.math.hypot(mid[0] - ctrl[0], mid[1] - ctrl[1]);
+        const n: u32 = @intFromFloat(std.math.clamp(@ceil(len / 3), 1, 4000));
+        var dirty: ?Rect = null;
+        for (1..n + 1) |i| {
+            const t = @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(n));
+            const u = 1 - t;
+            const q: Point = .{ u * u * from[0] + 2 * u * t * ctrl[0] + t * t * mid[0], u * u * from[1] + 2 * u * t * ctrl[1] + t * t * mid[1] };
+            if (self.segment(a, layer, q)) |r| dirty = Rect.join(dirty, r);
+        }
+        self.pending = p;
+        return dirty;
+    }
+
+    /// Fecha o traço, indo até o último ponto do mouse.
+    pub fn finish(self: *Stroke, a: std.mem.Allocator, layer: []u8) ?Rect {
+        const p = self.pending orelse return null;
+        self.pending = null;
+        return self.segment(a, layer, p);
     }
 
     /// Risca do último ponto até `p`. Devolve a área alterada.
@@ -343,7 +375,7 @@ pub const Stroke = struct {
         switch (self.set.tip) {
             .airbrush => {
                 const t = std.math.clamp(1 - d / @max(r, 1), 0, 1);
-                return t * t * 0.45;
+                return t * t * (3 - 2 * t) * 0.75;
             },
             .calligraphy => {
                 const u = (dx + dy) * 0.7071;
@@ -361,10 +393,17 @@ pub const Stroke = struct {
                 return std.math.clamp((1 - (@sqrt(x) + @sqrt(y))) * r * 0.5 + 0.3, 0, 1);
             },
             .hearts => {
-                const x = dx / @max(r, 1) * 1.25;
-                const y = -dy / @max(r, 1) * 1.25 + 0.15;
-                const k = x * x + y * y - 1;
-                return std.math.clamp(-(k * k * k - x * x * y * y * y) * r * 0.6 + 0.4, 0, 1);
+                // fração do pixel dentro da curva (amostras 4x4): sem mancha em volta
+                var inside: u32 = 0;
+                for (0..16) |i| {
+                    const ox = (@as(f32, @floatFromInt(i % 4)) + 0.5) / 4 - 0.5;
+                    const oy = (@as(f32, @floatFromInt(i / 4)) + 0.5) / 4 - 0.5;
+                    const x = (dx + ox) / @max(r, 1) * 1.25;
+                    const y = -(dy + oy) / @max(r, 1) * 1.25 + 0.15;
+                    const k = x * x + y * y - 1;
+                    if (k * k * k - x * x * y * y * y <= 0) inside += 1;
+                }
+                return @as(f32, @floatFromInt(inside)) / 16;
             },
             .bubbles => return std.math.clamp(1.2 - @abs(d - r + 1.5), 0, 1),
             .neon => {
@@ -406,7 +445,9 @@ pub const Stroke = struct {
                     var color = self.color;
                     if (self.set.tip == .rainbow) color = hsv(@mod(self.travelled * 1.5, 360), 0.85, 1);
                     if (self.set.tip == .neon) { // miolo claro, borda colorida
-                        const core = std.math.clamp(1 - @sqrt(dx * dx + dy * dy) / @max(r * 0.45, 1), 0, 1);
+                        // sai da cobertura, que só cresce: o miolo não some quando os carimbos se sobrepõem
+                        const full_cov = @max(limit * full, 1);
+                        const core = std.math.clamp((@as(f32, @floatFromInt(cov)) / full_cov - 0.8) / 0.2, 0, 1) * 0.9;
                         for (0..3) |i| color[i] += @intFromFloat(@as(f32, @floatFromInt(255 - color[i])) * core);
                     }
                     canvas.over(&px, color, cov);

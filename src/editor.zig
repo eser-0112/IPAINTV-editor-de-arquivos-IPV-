@@ -421,7 +421,7 @@ pub const Editor = struct {
                 // estabilizador: o pincel "persegue" o mouse
                 const k = 1 - std.math.clamp(self.opts.stabilizer, 0, 0.95);
                 s.smooth = .{ s.smooth[0] + (p[0] - s.smooth[0]) * k, s.smooth[1] + (p[1] - s.smooth[1]) * k };
-                if (s.stroke.to(self.a, self.layer().pixels, s.smooth)) |r| self.touch(r);
+                if (s.stroke.follow(self.a, self.layer().pixels, s.smooth)) |r| self.touch(r);
             },
             .shape => |*s| {
                 s.b = p;
@@ -464,7 +464,8 @@ pub const Editor = struct {
             .none => {},
             .paint => |*s| {
                 // alcança o ponto final antes de fechar o traço
-                if (s.stroke.to(self.a, self.layer().pixels, s.target)) |r| self.touch(r);
+                if (s.stroke.follow(self.a, self.layer().pixels, s.target)) |r| self.touch(r);
+                if (s.stroke.finish(self.a, self.layer().pixels)) |r| self.touch(r);
                 if (s.stroke.bounds != null) self.commit(self.active, s.stroke.before, false);
                 s.stroke.deinit(self.a);
             },
