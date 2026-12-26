@@ -107,6 +107,7 @@ const App = struct {
     curve_drag: ?usize = null,
     painting: bool = false,
     pending_press: ?Press = null,
+    pen_active: bool = false, // o último sinal veio da caneta (e não do mouse)
     panning: bool = false,
     running: bool = true,
     hsv: [3]f32 = .{ 0, 0, 0.08 },
@@ -606,6 +607,9 @@ const App = struct {
         const name = if (self.ed.project_path orelse self.ed.path) |p| std.fs.path.basename(p) else "sem título";
         var buf: [160]u8 = undefined;
         u.title("IPAINTV", 14, 8);
+        var pen_buf: [32]u8 = undefined;
+        const percent: u32 = @intFromFloat(@round(self.ed.pressure * 100));
+        u.label(if (self.pen_active) std.fmt.bufPrint(&pen_buf, "Caneta {d}%", .{percent}) catch "" else "Mouse", 130, 12, ui_mod.muted);
         u.label(std.fmt.bufPrint(&buf, "{s}{s}", .{ name[0..@min(name.len, 60)], if (self.ed.unsaved) "  • não salvo" else "" }) catch "", 14, 34, ui_mod.muted);
         const items = [_]struct { p: Popup, icon: ui_mod.Icon, name: []const u8 }{
             .{ .p = .view, .icon = .eye, .name = "Exibir" },
@@ -1946,7 +1950,9 @@ const App = struct {
             },
             c.SDL_EVENT_DROP_FILE => if (ev.drop.data) |file| self.openPath(std.mem.span(file)),
             c.SDL_EVENT_MOUSE_BUTTON_DOWN => self.mouseDown(ev.button),
+            c.SDL_EVENT_PEN_PROXIMITY_IN, c.SDL_EVENT_PEN_MOTION, c.SDL_EVENT_PEN_DOWN => self.pen_active = true,
             c.SDL_EVENT_PEN_AXIS => {
+                self.pen_active = true;
                 if (ev.paxis.axis == c.SDL_PEN_AXIS_PRESSURE) self.ed.pressure = std.math.clamp(ev.paxis.value, 0, 1);
             },
             c.SDL_EVENT_MOUSE_BUTTON_UP => {
@@ -1964,6 +1970,7 @@ const App = struct {
             },
             c.SDL_EVENT_MOUSE_MOTION => {
                 self.flushPress();
+                if (ev.motion.which != c.SDL_PEN_MOUSEID) self.pen_active = false;
                 self.ui.mx = ev.motion.x;
                 self.ui.my = ev.motion.y;
                 if (self.panning) {
