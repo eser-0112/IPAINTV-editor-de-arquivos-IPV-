@@ -94,3 +94,12 @@ O leitor de QR é o [quirc](https://github.com/dlbeer/quirc) (licença ISC, em `
 - Vídeo: até 240 quadros, lado maior até 1280.
 - Ainda não tem: recuperar histórico do ibisPaint, pressão de caneta, filtro de
   QR Code e modos de cor pra impressão (CMYK).
+
+## Vídeo do timelapse
+
+Arquivos > Exportar > "Vídeo do timelapse" (precisa do ffmpeg). Abra um `.ipv`
+que tenha histórico, ou desenhe no editor, e sai um MP4 de 17 s. Ele revela o
+desenho final na ordem dos traços e baldes; não é uma cópia do replay do
+ibisPaint (erros apagados e trocas de camada não aparecem). Só pra desenho, e o
+histórico do arquivo só é lido enquanto o `.ipv` original é o que está aberto
+(projeto `.ipvp` salvo não guarda).

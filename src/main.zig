@@ -1413,7 +1413,7 @@ const App = struct {
                 if (u.button(.{ .x = box.x + 16, .y = y + 26, .w = 288, .h = 32 }, "Criar (Enter)", false)) self.createCustom();
             },
             .exporting => {
-                const box: Box = .{ .x = (w - 360) / 2, .y = top_h + 60, .w = 360, .h = 396 };
+                const box: Box = .{ .x = (w - 360) / 2, .y = top_h + 60, .w = 360, .h = 432 };
                 u.panel(box);
                 u.title("Exportar", box.x + 16, box.y + 10);
                 const names = [_][]const u8{ "PNG (com transparência)", "JPG", "BMP", "WebP (usa ffmpeg)", "PSD com camadas", "GIF da animação (ffmpeg)", "Vídeo MP4 (ffmpeg)", "IPV do ibisPaint (experimental)" };
@@ -1426,6 +1426,10 @@ const App = struct {
                 if (u.button(.{ .x = box.x + 16, .y = box.y + 346, .w = 328, .h = 30 }, "Só a camada atual (PNG)", false)) {
                     self.popup = .none;
                     e.exportPng(true);
+                }
+                if (u.button(.{ .x = box.x + 16, .y = box.y + 382, .w = 328, .h = 30 }, "Vídeo do timelapse (ffmpeg)", false)) {
+                    self.popup = .none;
+                    e.exportTimelapse();
                 }
             },
         }

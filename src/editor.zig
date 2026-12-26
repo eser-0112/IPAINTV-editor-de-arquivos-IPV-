@@ -16,6 +16,7 @@ const text = @import("text.zig");
 const psd = @import("psd.zig");
 const ipv_writer = @import("ipv_writer.zig");
 const Trace = @import("trace.zig").Trace;
+const timelapse = @import("timelapse.zig");
 const media = @import("media.zig");
 const audio = @import("sound.zig");
 const c = @import("stb");
@@ -1673,6 +1674,104 @@ pub const Editor = struct {
         try argv.append(self.a, name);
         try media.ffmpeg(self.a, self.io, argv.items);
         return name;
+    }
+
+    pub fn exportTimelapse(self: *Editor) void {
+        if (self.doc == null) return;
+        self.finish();
+        self.timelapseInner() catch |err| switch (err) {
+            error.NoFfmpeg => self.say("Precisa do ffmpeg instalado", .{}),
+            error.NoHistory => self.say("Sem histórico: abra um .ipv com timelapse ou desenhe algo", .{}),
+            else => self.say("Falha no timelapse: {s}", .{@errorName(err)}),
+        };
+    }
+
+    /// MP4 de 15 s (mais 2 s parado no fim), com o lado maior até 1080.
+    fn timelapseInner(self: *Editor) !void {
+        const d = self.doc.?;
+        if (d.is_animation) return self.say("Timelapse só de desenho, não de animação", .{});
+        var arena: std.heap.ArenaAllocator = .init(self.a);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const cwd = std.Io.Dir.cwd();
+
+        var steps: []const timelapse.Step = &.{};
+        if (self.path) |p| {
+            if (std.ascii.endsWithIgnoreCase(p, ".ipv")) {
+                steps = try timelapse.parse(a, try cwd.readFileAlloc(self.io, p, a, .limited(512 << 20)));
+            }
+        }
+        const traces = try self.history.traces(a);
+        steps = try timelapse.fromTraces(a, steps, traces);
+        if (steps.len == 0) return error.NoHistory;
+
+        const flat = try self.flatten();
+        defer self.a.free(flat);
+        onWhite(flat);
+        const long: f32 = @floatFromInt(@max(d.canvas_width, d.canvas_height));
+        const scale = @min(1, 1080 / long);
+        const w: u32 = @max(1, @as(u32, @intFromFloat(@as(f32, @floatFromInt(d.canvas_width)) * scale)));
+        const h: u32 = @max(1, @as(u32, @intFromFloat(@as(f32, @floatFromInt(d.canvas_height)) * scale)));
+        const small = try a.alloc(u8, @as(usize, w) * h * 4);
+        for (0..h) |y| {
+            const y0 = y * d.canvas_height / h;
+            const y1 = @max(y0 + 1, (y + 1) * d.canvas_height / h);
+            for (0..w) |x| {
+                const x0 = x * d.canvas_width / w;
+                const x1 = @max(x0 + 1, (x + 1) * d.canvas_width / w);
+                var sum: [4]u32 = @splat(0);
+                for (y0..y1) |sy| {
+                    for (x0..x1) |sx| {
+                        for (&sum, flat[(sy * d.canvas_width + sx) * 4 ..][0..4]) |*s, v| s.* += v;
+                    }
+                }
+                const count: u32 = @intCast((y1 - y0) * (x1 - x0));
+                for (small[(y * w + x) * 4 ..][0..4], sum) |*out, s| out.* = @intCast(s / count);
+            }
+        }
+        var player = try timelapse.Player.init(a, small, w, h, scale, steps);
+
+        var dir_buf: [128]u8 = undefined;
+        var n: u32 = 0;
+        const dir = while (n < 1000) : (n += 1) {
+            const name = try std.fmt.bufPrint(&dir_buf, "/tmp/ipv_timelapse_{d}", .{n});
+            cwd.createDir(self.io, name, .default_dir) catch |err| switch (err) {
+                error.PathAlreadyExists => continue,
+                else => return err,
+            };
+            break name;
+        } else return error.PathAlreadyExists;
+        defer cwd.deleteTree(self.io, dir) catch {};
+
+        const drawing = 450; // 15 s a 30 quadros
+        const ending = 15;
+        const hold = 45;
+        var name_buf: [160]u8 = undefined;
+        var last: []u8 = &.{};
+        defer self.a.free(last);
+        for (0..drawing + ending + hold) |f| {
+            if (f < drawing) {
+                try player.advance(a, @as(f64, @floatFromInt(f + 1)) / drawing);
+            } else if (f < drawing + ending) {
+                player.settle(@as(f32, @floatFromInt(f - drawing + 1)) / ending);
+            }
+            // nos quadros parados o PNG é o mesmo
+            if (f < drawing + ending) {
+                self.a.free(last);
+                last = &.{};
+                last = try png.encode(self.a, w, h, player.frame);
+            }
+            try cwd.writeFile(self.io, .{ .sub_path = try std.fmt.bufPrint(&name_buf, "{s}/{d:0>5}.png", .{ dir, f + 1 }), .data = last });
+        }
+
+        var in_buf: [160]u8 = undefined;
+        const input = try std.fmt.bufPrint(&in_buf, "{s}/%05d.png", .{dir});
+        var out_buf: [1024]u8 = undefined;
+        const name = try self.writeNew(&out_buf, "_timelapse", "mp4", "");
+        errdefer cwd.deleteFile(self.io, name) catch {};
+        try media.ffmpeg(self.a, self.io, &.{ "ffmpeg", "-v", "error", "-nostdin", "-y", "-framerate", "30", "-i", input, "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p", name });
+        self.say("Exportado: {s}", .{std.fs.path.basename(name)});
+        std.debug.print("Exportado: {s}\n", .{name});
     }
 
     /// Vídeo ou GIF vira uma animação nova.
